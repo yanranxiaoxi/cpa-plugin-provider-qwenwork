@@ -1,93 +1,27 @@
-# cpa-plugin-provider-qwenwork
+# 千问办公 · CPA 原生插件
 
+通过 CPAMC 的「OAuth 登录」接入千问办公，认证文件、模型规则和额度都交给 CPA 管理。只支持用户主动在浏览器授权，不读取本机客户端数据，不需要额外后台或中转服务。
 
+## 使用
 
-## Getting started
+1. 使用支持插件的 CPA v8 和配套 CPAMC。将与宿主系统及架构匹配的动态库安装到 CPA 插件目录，例如 `plugins/linux/amd64/qwenwork.so`，在「插件」中启用 `qwenwork`。不要同时启用其他占用同一提供商 ID 的插件。
+2. 在「OAuth 登录 → 千问办公」发起授权，打开链接，在千问办公页面选择账号并确认，5 分钟内完成。返回管理页面等待结果，超时重新发起。成功后 CPA 自动保存 `qwenwork-*.json`。不要分享授权链接或认证文件。
+3. 在「认证文件」查看相应账号的模型，使用完整 ID（例如 `qwenwork/flash`）设置排除和别名。插件提供 14 个候选模型的静态目录，不会探测收费推理；实际权限和模型供应以平台为准。CPA 负责排除、别名及路由，刷新凭据保留已有规则。上游使用 Chat Completions，支持流式输出与工具调用，其他协议由 CPA 转换。
+4. 在「额度管理」按账号刷新。显示平台返回的套餐、总额度、可用总额和每日、月度、长期钱包余额。只有平台同时返回有效总量与剩余量时才展示套餐进度，重置时间取套餐下一刷新日（无时区的日期按北京时间）。不把历史峰值当作总量，也不推算钱包重置时间。钱包接口暂不可用时只显示可获取的数据。
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+插件非官方，依赖平台接口及授权政策；请仅在允许的范围内使用自己的账号。账号失效且无法刷新时，请重新授权。插件 HTTP 请求使用 Go 默认环境代理，不读取 CPA 单凭据代理设置。
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## 本地构建
 
-## Add your files
+需要 Go 1.24+、CGO 和目标平台的 C 编译器。以 Linux 为例：
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+```sh
+go test ./...
+CGO_ENABLED=1 go build -trimpath -buildmode=c-shared \
+  -ldflags '-s -w -X gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/cpa.Version=0.1.0' \
+  -o qwenwork.so ./cmd/qwenwork-plugin
 ```
-cd existing_repo
-git remote add origin https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork.git
-git branch -M main
-git push -uf origin main
-```
 
-## Integrate with your tools
+测试使用本地模拟 HTTP 服务，不访问真实账号。发布前还应在目标 CPA 上检查登录、重启后的凭据加载、别名和排除请求路由、实际推理及与平台对账。
 
-* [Set up project integrations](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+基于 [王小帅的 QWork OAuth v0.2.13](https://github.com/wangxiaoshuai136/cpa-plugin-qwork-oauth/tree/eb6f117efe1f91ec3a03fadeec48b62e2e6d3872) 精简适配，保留 [MIT 许可](LICENSE)。
