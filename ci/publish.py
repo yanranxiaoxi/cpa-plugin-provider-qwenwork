@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 env = os.environ
+# Keep GitLab job authentication on the direct origin connection.
+client = build_opener(ProxyHandler({}))
 plugin = env['PLUGIN']
 version = Path('dist/version').read_text().strip()
 project = f"{env['CI_API_V4_URL']}/projects/{env['CI_PROJECT_ID']}"
@@ -19,9 +21,14 @@ tag = env.get('CI_COMMIT_TAG')
 def api(url, method='GET', body=None):
     req = Request(url, method=method, data=body)
     req.add_unredirected_header('JOB-TOKEN', env['CI_JOB_TOKEN'])
-    req.add_header('Content-Type', 'application/json' if method == 'POST' else 'application/octet-stream')
+    req.add_header('User-Agent', 'GitLab-Runner/CPA-Publisher')
+    if body is not None:
+        req.add_header('Content-Type', 'application/json' if method == 'POST' else 'application/octet-stream')
     try:
-        with urlopen(req, timeout=120) as res:
+        with client.open(req, timeout=300) as res:
+            print(method, res.status, res.headers.get('Content-Type'), res.headers.get('Content-Length'))
+            if res.headers.get_content_type() == 'text/html':
+                raise RuntimeError('Expected GitLab API data, received HTML')
             return res.read()
     except HTTPError as err:
         if method == 'GET' and err.code == 404:
@@ -52,7 +59,7 @@ for path in (archive, sums, manifest):
         api(url, 'PUT', path.read_bytes())
         existing = api(url)
     if existing != path.read_bytes():
-        raise RuntimeError(f'Package content mismatch: {url}')
+        raise RuntimeError(f'Package content mismatch: {url}; expected {path.stat().st_size} bytes, got {len(existing or b"")}')
     links.append({'name': path.name, 'url': url, 'link_type': 'package'})
     print('Verified', url)
 
