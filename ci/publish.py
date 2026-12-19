@@ -28,7 +28,8 @@ def api(url, *args, optional=False):
     status, _, mime = summary.partition(b' ')
     if optional and status == b'404':
         return None
-    if status not in (b'200', b'201') or mime.startswith(b'text/html'):
+    expected = b'201' if args else b'200'
+    if status != expected or mime.startswith(b'text/html'):
         raise RuntimeError(f'Unexpected GitLab response {summary!r}: {url}')
     return data
 
@@ -51,14 +52,11 @@ manifest.write_text(json.dumps({'version': version, 'install': {'type': 'direct'
 links = []
 for path in (archive, sums, manifest):
     url = f'{base}/{path.name}'
-    existing = api(url, optional=True) if tag else None
-    if existing is None:
-        api(url, '--upload-file', str(path))
-        existing = api(url)
-    if existing != path.read_bytes():
-        raise RuntimeError(f'Package content mismatch: {url}; expected {path.stat().st_size} bytes, got {len(existing or b"")}')
+    # Generic package downloads may redirect to object storage. Check the
+    # authenticated upload response instead of sending credentials there.
+    api(url, '--upload-file', str(path))
     links.append({'name': path.name, 'url': url, 'link_type': 'package'})
-    print('Verified', url)
+    print('Uploaded', url)
 
 if tag:
     releases = f'{project}/releases'
