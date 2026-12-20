@@ -54,15 +54,15 @@ func TestMonthlyDatesWithoutLimit(t *testing.T) {
 			t.Fatalf("unexpected quota: %q %v", got, err)
 		}
 	}
-	due := "套餐到期 2027-02-10 00:00=51.7天后"
-	check("月度积分=80积分", "月度积分有效至 2027-01-09 00:00=19.7天后", due)
+	wantDue := "套餐到期 2027-02-10 00:00=51.7天后"
+	check("月度积分=80积分", "月度积分有效至 2027-01-09 00:00=19.7天后", wantDue)
 	wallets.Data.ActiveWallets.Wallets[0].Balance = wallets.Data.MonthlyCredits.TotalBalance
-	check("月度积分=80积分", due)
+	check("月度积分=80积分", wantDue)
 	refresh := "2027-01-10 09:30:00"
 	acct.Data.Plan.NextRefreshDate = &refresh
-	check("月度积分=80积分", "下次刷新 2027-01-10 09:30=21.1天后", due)
+	check("月度积分=80积分", "下次刷新 2027-01-10 09:30=21.1天后", wantDue)
 	wallets.Data.MonthlyCredits.TotalBalance = new(float64)
-	check("月度积分=0积分", "下次刷新 2027-01-10 09:30=21.1天后", due)
+	check("月度积分=0积分", "下次刷新 2027-01-10 09:30=21.1天后", wantDue)
 }
 
 func TestBalancesDoNotInventWindows(t *testing.T) {
