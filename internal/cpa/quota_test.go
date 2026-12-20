@@ -33,6 +33,32 @@ func TestQuotaWindow(t *testing.T) {
 	}
 }
 
+func TestMonthlyDatesWithoutLimit(t *testing.T) {
+	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	var wallets walletsResponse
+	if err := json.Unmarshal([]byte(`{"data":{"monthly_credits":{"total_balance":80},"active_wallets":{"wallets":[{"balance":25,"valid_to":"2026-12-23"},{"balance":80,"valid_to":"2027-01-08T16:00:00Z"}]}}}`), &wallets); err != nil {
+		t.Fatal(err)
+	}
+	var acct accountContext
+	due := "2027-02-10"
+	acct.Data.Plan.NextDueDate = &due
+	check := func(want string) {
+		t.Helper()
+		result, err := quotaResult("Pro", acct, wallets, now)
+		if err != nil || len(result.Groups) != 0 || len(result.Summary) != 1 || result.Summary[0].Label != want || result.Subscription.TierName != "Pro · 套餐到期 2027-02-10 00:00 北京时间" {
+			t.Fatalf("unexpected quota: %+v %v", result, err)
+		}
+	}
+	check("月度积分 · 钱包有效至 2027-01-09 00:00 北京时间")
+	wallets.Data.ActiveWallets.Wallets[0].Balance = wallets.Data.MonthlyCredits.TotalBalance
+	check("月度积分")
+	refresh := "2027-01-10 09:30:00"
+	acct.Data.Plan.NextRefreshDate = &refresh
+	check("月度积分 · 下次刷新 2027-01-10 09:30 北京时间")
+	wallets.Data.MonthlyCredits.TotalBalance = new(float64)
+	check("月度积分 · 下次刷新 2027-01-10 09:30 北京时间")
+}
+
 func TestBalancesDoNotInventWindows(t *testing.T) {
 	var wallets walletsResponse
 	if err := json.Unmarshal([]byte(`{"data":{"monthly_credits":{"total_balance":80},"daily_credits":{"total_balance":0}}}`), &wallets); err != nil {

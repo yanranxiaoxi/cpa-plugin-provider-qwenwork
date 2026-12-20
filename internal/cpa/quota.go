@@ -17,6 +17,7 @@ type accountContext struct {
 		Plan struct {
 			Name            string  `json:"name"`
 			NextRefreshDate *string `json:"next_refresh_date"`
+			NextDueDate     *string `json:"next_due_date"`
 		} `json:"plan"`
 		Quota struct {
 			Remaining *float64 `json:"remaining"`
@@ -31,6 +32,12 @@ type walletBalance struct {
 
 type walletsResponse struct {
 	Data struct {
+		ActiveWallets struct {
+			Wallets []struct {
+				Balance *float64 `json:"balance"`
+				ValidTo string   `json:"valid_to"`
+			} `json:"wallets"`
+		} `json:"active_wallets"`
 		DailyCredits    walletBalance `json:"daily_credits"`
 		LongtermCredits walletBalance `json:"longterm_credits"`
 		MonthlyCredits  walletBalance `json:"monthly_credits"`
@@ -114,22 +121,74 @@ func quotaResult(plan string, acct accountContext, wallets walletsResponse, now 
 	add("remaining", "可用总额", q.Remaining)
 	add("total", "总额度", q.Total)
 	add("daily", "每日积分", wallets.Data.DailyCredits.TotalBalance)
-	add("monthly", "月度积分", wallets.Data.MonthlyCredits.TotalBalance)
+	zone := time.FixedZone("CST", 8*3600)
+	future := func(date *string) time.Time {
+		if date != nil {
+			if t, ok := parseQuotaTime(*date, zone); ok && t.After(now) {
+				return t
+			}
+		}
+		return time.Time{}
+	}
+	refresh := future(acct.Data.Plan.NextRefreshDate)
+	due := future(acct.Data.Plan.NextDueDate)
+	monthly := wallets.Data.MonthlyCredits.TotalBalance
+	label := "月度积分"
+	const layout = "2006-01-02 15:04 北京时间"
+	// CPAMC renders numeric summary metrics even when no limit is available.
+	if !refresh.IsZero() {
+		label += " · 下次刷新 " + refresh.In(zone).Format(layout)
+	} else if expiry := monthlyExpiry(wallets, now, zone); !expiry.IsZero() {
+		label += " · 钱包有效至 " + expiry.In(zone).Format(layout)
+	}
+	add("monthly", label, monthly)
 	add("longterm", "长期积分", wallets.Data.LongtermCredits.TotalBalance)
 	if len(result.Summary) == 0 {
 		return result, fmt.Errorf("平台未返回积分数据")
 	}
+	if !due.IsZero() && !due.Equal(refresh) {
+		result.Subscription.TierName += " · 套餐到期 " + due.In(zone).Format(layout)
+	}
+	if monthly == nil && !refresh.IsZero() {
+		result.Subscription.TierName += " · 下次刷新 " + refresh.In(zone).Format(layout)
+	}
 	// A wallet balance is not its spending limit. Never derive a limit from a local peak.
 	if q.Total != nil && *q.Total > 0 && q.Remaining != nil && *q.Remaining >= 0 && *q.Remaining <= *q.Total {
 		b := pluginapi.QuotaBucket{Window: "套餐积分", RemainingFraction: *q.Remaining / *q.Total, Description: fmt.Sprintf("剩余 %.2f / %.2f 积分", *q.Remaining, *q.Total)}
-		if date := acct.Data.Plan.NextRefreshDate; date != nil {
-			if reset, ok := parseQuotaTime(*date, time.FixedZone("CST", 8*3600)); ok && reset.After(now) {
-				b.ResetTime = reset.Format(time.RFC3339)
-			}
+		if !refresh.IsZero() {
+			b.ResetTime = refresh.Format(time.RFC3339)
 		}
-		result.Groups = []pluginapi.QuotaGroup{{Buckets: []pluginapi.QuotaBucket{b}}}
+		result.Groups = []pluginapi.QuotaGroup{{DisplayName: "套餐积分", Buckets: []pluginapi.QuotaBucket{b}}}
 	}
 	return result, nil
+}
+
+// Only show a unique balance match. Expiration does not guarantee renewal.
+func monthlyExpiry(wallets walletsResponse, now time.Time, zone *time.Location) time.Time {
+	monthly := wallets.Data.MonthlyCredits.TotalBalance
+	if monthly == nil || *monthly <= 0 {
+		return time.Time{}
+	}
+	for _, other := range []*float64{wallets.Data.DailyCredits.TotalBalance, wallets.Data.LongtermCredits.TotalBalance} {
+		if other != nil && math.Abs(*other-*monthly) < 0.005 {
+			return time.Time{}
+		}
+	}
+	var expiry time.Time
+	for _, w := range wallets.Data.ActiveWallets.Wallets {
+		if w.Balance == nil || math.Abs(*w.Balance-*monthly) >= 0.005 {
+			continue
+		}
+		t, ok := parseQuotaTime(w.ValidTo, zone)
+		if !ok || !t.After(now) {
+			continue
+		}
+		if !expiry.IsZero() && !t.Equal(expiry) {
+			return time.Time{}
+		}
+		expiry = t
+	}
+	return expiry
 }
 
 func parseQuotaTime(raw string, cstZone *time.Location) (time.Time, bool) {
@@ -140,8 +199,10 @@ func parseQuotaTime(raw string, cstZone *time.Location) (time.Time, bool) {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		return t, true
 	}
-	if t, err := time.ParseInLocation("2006-01-02", s, cstZone); err == nil {
-		return t, true
+	for _, layout := range []string{"2006-01-02", "2006-01-02 15:04:05", "2006-01-02T15:04:05"} {
+		if t, err := time.ParseInLocation(layout, s, cstZone); err == nil {
+			return t, true
+		}
 	}
 	return time.Time{}, false
 }
