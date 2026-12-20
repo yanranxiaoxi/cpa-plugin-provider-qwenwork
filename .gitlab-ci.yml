@@ -30,7 +30,7 @@ build:
       version="0.0.0-nightly.${CI_PIPELINE_IID}.${CI_COMMIT_SHORT_SHA}"
       if [ -n "${CI_COMMIT_TAG:-}" ]; then
         version=${CI_COMMIT_TAG#v}
-        if ! printf '%s\n' "$version" | grep -Eq '^[0-9][0-9A-Za-z._-]{0,99}$'; then
+        if [[ "$version" == 0.0.0-nightly.* ]] || ! printf '%s\n' "$version" | grep -Eq '^[0-9][0-9A-Za-z._-]{0,99}$'; then
           version="0.0.0-tag.$(printf %s "$CI_COMMIT_TAG" | sha256sum | cut -c1-16)"
         fi
       fi
@@ -43,6 +43,7 @@ build:
 
 publish:
   stage: deploy
+  resource_group: package-publish
   image: python:3.12-bookworm
   needs: [build]
   rules:

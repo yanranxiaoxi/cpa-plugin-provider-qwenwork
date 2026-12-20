@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 from urllib.parse import quote
@@ -28,7 +29,7 @@ def api(url, *args, optional=False):
     status, _, mime = summary.partition(b' ')
     if optional and status == b'404':
         return None
-    expected = b'201' if args else b'200'
+    expected = b'204' if 'DELETE' in args else b'201' if args else b'200'
     if status != expected or mime.startswith(b'text/html'):
         raise RuntimeError(f'Unexpected GitLab response {summary!r}: {url}')
     return data
@@ -49,6 +50,33 @@ manifest.write_text(json.dumps({'version': version, 'install': {'type': 'direct'
     'sha256': checksum, 'size': archive.stat().st_size,
 }]}}, indent=2) + '\n')
 
+def previous_nightlies():
+    # Snapshot all pages before deleting anything. Only CI-generated versions qualify.
+    page = 1
+    while True:
+        url = f'{project}/packages?package_type=generic&package_name={plugin}&per_page=100&page={page}'
+        packages = json.loads(api(url))
+        for pkg in packages:
+            match = re.fullmatch(r'0\.0\.0-nightly\.(\d+)\.[0-9a-f]{8}', pkg.get('version') or '')
+            if (match and pkg['name'] == plugin and pkg['package_type'] == 'generic'
+                    and (pkg.get('pipeline') or {}).get('ref', 'main') == 'main'):
+                yield int(match[1]), int(pkg['id'])
+        if len(packages) < 100:
+            break
+        page += 1
+
+
+if not tag:
+    iid = int(env['CI_PIPELINE_IID'])
+    previous = list(previous_nightlies())
+    for number, package_id in previous:
+        if number <= iid:
+            continue
+        files = json.loads(api(f'{project}/packages/{package_id}/package_files'))
+        if any(f['file_name'] == 'install.json' for f in files):
+            print('A newer Nightly has already been published')
+            raise SystemExit(0)
+
 links = []
 for path in (archive, sums, manifest):
     url = f'{base}/{path.name}'
@@ -67,3 +95,9 @@ if tag:
         api(releases, '--json', json.dumps(payload))
     elif not {x['url'] for x in links} <= {x['url'] for x in json.loads(existing)['assets']['links']}:
         raise RuntimeError('Existing release does not link to these packages')
+else:
+    # install.json is uploaded last. A failed upload leaves the last good build intact.
+    for number, package_id in previous:
+        if number != iid:
+            api(f'{project}/packages/{package_id}', '--request', 'DELETE', optional=True)
+            print('Removed superseded Nightly', package_id)
