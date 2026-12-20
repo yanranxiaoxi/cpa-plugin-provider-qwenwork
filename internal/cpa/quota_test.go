@@ -2,6 +2,7 @@ package cpa
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -42,21 +43,26 @@ func TestMonthlyDatesWithoutLimit(t *testing.T) {
 	var acct accountContext
 	due := "2027-02-10"
 	acct.Data.Plan.NextDueDate = &due
-	check := func(want string) {
+	check := func(want ...string) {
 		t.Helper()
 		result, err := quotaResult("Pro", acct, wallets, now)
-		if err != nil || len(result.Groups) != 0 || len(result.Summary) != 1 || result.Summary[0].Label != want || result.Subscription.TierName != "Pro · 套餐到期 2027-02-10 00:00 北京时间" {
-			t.Fatalf("unexpected quota: %+v %v", result, err)
+		var got []string
+		for _, m := range result.Summary {
+			got = append(got, fmt.Sprintf("%s=%g%s", m.Label, m.Value, m.Unit))
+		}
+		if err != nil || len(result.Groups) != 0 || result.Subscription.TierName != "Pro" || fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("unexpected quota: %q %v", got, err)
 		}
 	}
-	check("月度积分 · 钱包有效至 2027-01-09 00:00 北京时间")
+	due := "套餐到期 2027-02-10 00:00=51.7天后"
+	check("月度积分=80积分", "月度积分有效至 2027-01-09 00:00=19.7天后", due)
 	wallets.Data.ActiveWallets.Wallets[0].Balance = wallets.Data.MonthlyCredits.TotalBalance
-	check("月度积分")
+	check("月度积分=80积分", due)
 	refresh := "2027-01-10 09:30:00"
 	acct.Data.Plan.NextRefreshDate = &refresh
-	check("月度积分 · 下次刷新 2027-01-10 09:30 北京时间")
+	check("月度积分=80积分", "下次刷新 2027-01-10 09:30=21.1天后", due)
 	wallets.Data.MonthlyCredits.TotalBalance = new(float64)
-	check("月度积分 · 下次刷新 2027-01-10 09:30 北京时间")
+	check("月度积分=0积分", "下次刷新 2027-01-10 09:30=21.1天后", due)
 }
 
 func TestBalancesDoNotInventWindows(t *testing.T) {

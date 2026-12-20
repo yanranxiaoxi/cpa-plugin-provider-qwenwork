@@ -132,25 +132,24 @@ func quotaResult(plan string, acct accountContext, wallets walletsResponse, now 
 	}
 	refresh := future(acct.Data.Plan.NextRefreshDate)
 	due := future(acct.Data.Plan.NextDueDate)
-	monthly := wallets.Data.MonthlyCredits.TotalBalance
-	label := "月度积分"
-	const layout = "2006-01-02 15:04 北京时间"
-	// CPAMC renders numeric summary metrics even when no limit is available.
-	if !refresh.IsZero() {
-		label += " · 下次刷新 " + refresh.In(zone).Format(layout)
-	} else if expiry := monthlyExpiry(wallets, now, zone); !expiry.IsZero() {
-		label += " · 钱包有效至 " + expiry.In(zone).Format(layout)
-	}
-	add("monthly", label, monthly)
+	add("monthly", "月度积分", wallets.Data.MonthlyCredits.TotalBalance)
 	add("longterm", "长期积分", wallets.Data.LongtermCredits.TotalBalance)
 	if len(result.Summary) == 0 {
 		return result, fmt.Errorf("平台未返回积分数据")
 	}
-	if !due.IsZero() && !due.Equal(refresh) {
-		result.Subscription.TierName += " · 套餐到期 " + due.In(zone).Format(layout)
+	// Each date is its own tag: CPAMC summary values are numeric, so the value is days left.
+	date := func(key, label string, t time.Time) {
+		if !t.IsZero() {
+			days := math.Round(t.Sub(now).Hours()/24*10) / 10
+			result.Summary = append(result.Summary, pluginapi.QuotaMetric{Key: key, Label: label + " " + t.In(zone).Format("2006-01-02 15:04"), Value: days, Unit: "天后", Format: "number"})
+		}
 	}
-	if monthly == nil && !refresh.IsZero() {
-		result.Subscription.TierName += " · 下次刷新 " + refresh.In(zone).Format(layout)
+	date("refresh", "下次刷新", refresh)
+	if refresh.IsZero() {
+		date("wallet_expiry", "月度积分有效至", monthlyExpiry(wallets, now, zone))
+	}
+	if !due.Equal(refresh) {
+		date("plan_due", "套餐到期", due)
 	}
 	// A wallet balance is not its spending limit. Never derive a limit from a local peak.
 	if q.Total != nil && *q.Total > 0 && q.Remaining != nil && *q.Remaining >= 0 && *q.Remaining <= *q.Total {
