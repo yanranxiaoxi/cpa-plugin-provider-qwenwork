@@ -49,7 +49,7 @@ func TestThoughtSplitter(t *testing.T) {
 }
 
 func TestThoughtFilterSSEAllModels(t *testing.T) {
-	for _, model := range modelDefs {
+	for _, model := range sampleModels {
 		t.Run(model.ID, func(t *testing.T) {
 			filter := newThoughtFilter()
 			line := []byte(fmt.Sprintf(`data: {"model":"%s","choices":[{"delta":{"content":"<think>hidden</think>before after"}}]}`, model.ID))
@@ -69,7 +69,7 @@ func TestThoughtFilterSSEAllModels(t *testing.T) {
 }
 
 func TestThoughtFilterSSENoiseAllModels(t *testing.T) {
-	for _, model := range modelDefs {
+	for _, model := range sampleModels {
 		t.Run(model.ID, func(t *testing.T) {
 			filter := newThoughtFilter()
 			line := []byte(fmt.Sprintf(`data: {"model":"%s","choices":[{"delta":{"content":"line</think>garbage"}}]}`, model.ID))
@@ -138,7 +138,7 @@ func TestThoughtFilterSSESplitTagsAndDoneFlush(t *testing.T) {
 }
 
 func TestFilterCompletionThoughtsAllModels(t *testing.T) {
-	for _, model := range modelDefs {
+	for _, model := range sampleModels {
 		t.Run(model.ID, func(t *testing.T) {
 			payload := []byte(fmt.Sprintf(`{"model":"%s","choices":[{"message":{"role":"assistant","content":"<think>hidden</think>before after"}}]}`, model.ID))
 			filtered, err := filterCompletionThoughts(payload)
@@ -325,3 +325,6 @@ func decodeThoughtSSE(t *testing.T, line []byte) (string, string) {
 	}
 	return text.String(), reasoning.String()
 }
+
+// sampleModels stands in for catalog entries; the filter is model-independent.
+var sampleModels = []struct{ ID string }{{"flash"}, {"qwen4-max"}, {"minimax-m4"}}

@@ -1,58 +1,75 @@
 package cpa
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginapi"
 )
 
-type modelDef struct {
-	ID        string
-	Name      string
-	Desc      string
-	Vision    bool
-	Reasoning bool
+// catalogPath is the model catalog the official desktop client reads.
+const catalogPath = "/api/desktop/chat-modes"
+
+type catalogEntry struct {
+	Key            string `json:"key"`
+	Enable         bool   `json:"enable"`
+	IsVL           bool   `json:"is_vl"`
+	MaxInputTokens int64  `json:"max_input_tokens"`
+	I18N           struct {
+		DisplayName map[string]string `json:"display_name"`
+		Description map[string]string `json:"description"`
+	} `json:"i18n"`
 }
 
-var modelDefs = []modelDef{
-	{"flash", "标准", "极速全能，秒杀日常任务", true, true},
-	{"pro", "高级", "性能均衡，擅长复杂任务", false, true},
-	{"qwen4-max", "Qwen4-Max", "强大出众，适合大型任务", true, true},
-	{"qwen3.8-max-preview", "Qwen3.8-Max", "全维旗舰，驾驭高难任务", true, true},
-	{"qwen3.8-flash", "Qwen3.8-Flash", "轻量高效，适合高频任务", true, true},
-	{"minimax-m3.1-flash", "MiniMax-M3.1-Flash", "多模态，擅长办公、Agent 与编程", true, true},
-	{"glm-5.4", "GLM-5.4", "擅长编程，适合多步骤和视觉任务", false, true},
-	{"ling-3.1-flash", "Ling-3.1-Flash", "长程推理，擅长办公与编程", false, true},
-	{"deepseek-flash", "DeepSeek-V4.1-Flash", "视觉推理，擅长编程与智能体任务", true, true},
-	{"deepseek-v4-pro", "Deepseek-V4-Pro", "深度推理，擅长数理与编程", false, true},
-	{"glm-5.3", "GLM-5.3", "百万上下文，擅长工程与 Agent", false, true},
-	{"glm-5.3-flash", "GLM-5.3-Flash", "轻量多模态，擅长视觉编程", true, true},
-	{"kimi-k3.1-pro", "Kimi-K3.1-Pro", "长上下文，擅长前端与深研", true, true},
-	{"step-5-preview", "Step-5-Preview", "多模态，擅长 CLI、深研与编程", true, true},
-}
-
-func StaticModels() []pluginapi.ModelInfo {
-	out := make([]pluginapi.ModelInfo, 0, len(modelDefs))
-	for _, m := range modelDefs {
-		mods := []string{"text"}
-		if m.Vision {
-			mods = append(mods, "image")
+// fetchModels returns the enabled models of the account's edition. On failure
+// it returns an error, and CPA keeps the previously registered models.
+func (p *Plugin) fetchModels(cred *credential) ([]pluginapi.ModelInfo, error) {
+	var out struct {
+		Catalog []catalogEntry `json:"catalog"`
+	}
+	if err := fetchJSON(p, cred, cred.region.Origin+catalogPath, &out); err != nil {
+		return nil, fmt.Errorf("查询模型目录失败: %w", err)
+	}
+	lang := "zh"
+	if cred.region.ID == IntlProviderID {
+		lang = "en"
+	}
+	pick := func(m map[string]string) string { return cmp.Or(m[lang], m["en"], m["zh"]) }
+	models := make([]pluginapi.ModelInfo, 0, len(out.Catalog))
+	seen := map[string]bool{}
+	for _, e := range out.Catalog {
+		id := strings.TrimSpace(e.Key)
+		if !e.Enable || id == "" || seen[id] {
+			continue
 		}
-		out = append(out, pluginapi.ModelInfo{
-			ID:                         m.ID,
+		seen[id] = true
+		inputs := []string{"text"}
+		if e.IsVL {
+			inputs = append(inputs, "image")
+		}
+		models = append(models, pluginapi.ModelInfo{
+			ID:                         id,
 			Object:                     "model",
-			OwnedBy:                    ProviderID,
+			OwnedBy:                    cred.region.ID,
 			Type:                       "chat",
-			DisplayName:                m.Name,
-			Name:                       m.ID,
-			Description:                m.Desc,
+			DisplayName:                cmp.Or(pick(e.I18N.DisplayName), id),
+			Name:                       id,
+			Description:                pick(e.I18N.Description),
+			ContextLength:              e.MaxInputTokens,
+			InputTokenLimit:            e.MaxInputTokens,
 			SupportedGenerationMethods: []string{"chat"},
 			SupportedParameters:        []string{"temperature", "top_p", "max_tokens", "stream", "tools", "tool_choice"},
-			SupportedInputModalities:   mods,
+			SupportedInputModalities:   inputs,
 			SupportedOutputModalities:  []string{"text"},
 		})
 	}
-	return out
+	if len(models) == 0 {
+		return nil, errors.New("模型目录为空")
+	}
+	return models, nil
 }
 
 func (p *Plugin) handleModelForAuth(raw []byte) (any, error) {
@@ -62,24 +79,15 @@ func (p *Plugin) handleModelForAuth(raw []byte) (any, error) {
 			return nil, err
 		}
 	}
-
-	var doc credentialFile
-	if len(req.StorageJSON) > 0 {
-		_ = json.Unmarshal(req.StorageJSON, &doc)
-	}
 	metadataDisabled, _ := req.Metadata["disabled"].(bool)
-	if !doc.valid() || doc.Disabled || metadataDisabled {
+	cred, err := credentialFromStorage(req.StorageJSON)
+	if err != nil || metadataDisabled {
 		return pluginapi.ModelResponse{Provider: ProviderID, Models: []pluginapi.ModelInfo{}}, nil
 	}
-
 	// Register upstream IDs as-is; CPA applies aliases and exclusions after discovery.
-	return pluginapi.ModelResponse{Provider: doc.Type, Models: StaticModels()}, nil
-}
-func IsKnownModel(id string) bool {
-	for _, m := range modelDefs {
-		if m.ID == id {
-			return true
-		}
+	models, err := p.fetchModels(cred)
+	if err != nil {
+		return nil, err
 	}
-	return false
+	return pluginapi.ModelResponse{Provider: cred.region.ID, Models: models}, nil
 }

@@ -1,6 +1,9 @@
 package cpa
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginabi"
@@ -37,30 +40,64 @@ func TestStaticModelsAreEmpty(test *testing.T) {
 	}
 }
 
-func TestHostOwnsModelRules(t *testing.T) {
-	p := NewPlugin(nil)
-	for _, tc := range []struct {
-		raw  string
-		want int
-	}{
-		{`{"type":"qwenwork","auth_kind":"oauth","token":"fixture","excluded_models":["flash"],"model_aliases":[{"name":"pro","alias":"my-pro"}]}`, 14},
-		{`{"type":"qwenwork","auth_kind":"oauth","token":"fixture","disabled":true}`, 0},
-		{`{}`, 0},
-	} {
-		r, err := p.handleModelForAuth(marshalQwenWorkTest(t, pluginapi.AuthModelRequest{StorageJSON: []byte(tc.raw)}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		models := r.(pluginapi.ModelResponse).Models
-		if len(models) != tc.want || tc.want > 0 && models[0].ID != "flash" {
-			t.Fatal("wrong discovery catalog")
-		}
+const catalogFixture = `{"schema_version":2,"catalog":[
+{"key":"flash","enable":true,"is_vl":true,"max_input_tokens":1000000,"i18n":{"display_name":{"en":"Standard","zh":"标准"},"description":{"en":"Fast","zh":"极速"}}},
+{"key":"pro","enable":true,"is_vl":false,"i18n":{"display_name":{"en":"Pro"}}},
+{"key":"retired","enable":false,"i18n":{}},
+{"key":"flash","enable":true,"i18n":{}}]}`
+
+func TestModelsComeFromCatalog(t *testing.T) {
+	for _, r := range regions {
+		t.Run(r.ID, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.URL.Path != catalogPath || req.Header.Get("Authorization") != "Bearer fixture" {
+					t.Errorf("unexpected catalog request %s", req.URL.Path)
+				}
+				io.WriteString(w, catalogFixture)
+			}))
+			defer srv.Close()
+			mockGateway(t, srv.URL, r.Origin)
+			p := NewPlugin(nil)
+			storage := `{"type":"` + r.ID + `","auth_kind":"oauth","token":"fixture","excluded_models":["flash"]}`
+			res, err := p.handleModelForAuth(marshalQwenWorkTest(t, pluginapi.AuthModelRequest{StorageJSON: []byte(storage)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := res.(pluginapi.ModelResponse)
+			name := map[string]string{ProviderID: "标准", IntlProviderID: "Standard"}[r.ID]
+			if got.Provider != r.ID || len(got.Models) != 2 || got.Models[0].ID != "flash" || got.Models[1].ID != "pro" {
+				t.Fatalf("unexpected catalog %+v", got)
+			}
+			// CPA, not the plugin, applies file-level exclusions and aliases.
+			flash := got.Models[0]
+			if flash.DisplayName != name || flash.ContextLength != 1000000 || len(flash.SupportedInputModalities) != 2 || got.Models[1].DisplayName != "Pro" {
+				t.Fatalf("unexpected model fields %+v", flash)
+			}
+		})
 	}
 }
 
-func TestOnlyUpstreamModelIDs(t *testing.T) {
-	if !IsKnownModel("flash") || IsKnownModel("qwenwork/flash") {
-		t.Fatal("model IDs must match upstream exactly")
+func TestCatalogFailureKeepsHostModels(t *testing.T) {
+	for _, body := range []string{"", `{"catalog":[{"key":"x","enable":false}]}`} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if body == "" {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			io.WriteString(w, body)
+		}))
+		mockGateway(t, srv.URL)
+		_, err := NewPlugin(nil).handleModelForAuth(marshalQwenWorkTest(t, pluginapi.AuthModelRequest{StorageJSON: []byte(`{"type":"qwenwork","auth_kind":"oauth","token":"fixture"}`)}))
+		srv.Close()
+		if err == nil {
+			t.Fatal("failed or empty catalog must return an error so CPA keeps its models")
+		}
+	}
+	for _, raw := range []string{`{"type":"qwenwork","auth_kind":"oauth","token":"fixture","disabled":true}`, `{}`} {
+		res, err := NewPlugin(nil).handleModelForAuth(marshalQwenWorkTest(t, pluginapi.AuthModelRequest{StorageJSON: []byte(raw)}))
+		if err != nil || len(res.(pluginapi.ModelResponse).Models) != 0 {
+			t.Fatal("unusable credentials must register no models")
+		}
 	}
 }
 

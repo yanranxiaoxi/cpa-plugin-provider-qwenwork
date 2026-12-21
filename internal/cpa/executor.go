@@ -81,9 +81,6 @@ func normalizeSSELineResponseModel(line []byte, model string) []byte {
 }
 
 func (p *Plugin) upstream(model string, payload []byte, stream bool, storageJSON []byte) (*http.Response, error) {
-	if !IsKnownModel(model) {
-		return nil, pluginabi.NewError("model_not_found", "unknown qwenwork model: "+model, http.StatusNotFound)
-	}
 	if len(payload) == 0 {
 		return nil, pluginabi.NewError("invalid_request", "empty request payload", http.StatusBadRequest)
 	}
