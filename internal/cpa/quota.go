@@ -22,6 +22,7 @@ type accountContext struct {
 		Quota struct {
 			Remaining *float64 `json:"remaining"`
 			Total     *float64 `json:"total"`
+			Used      *float64 `json:"used"`
 		} `json:"quota"`
 	} `json:"data"`
 }
@@ -119,6 +120,17 @@ func quotaResult(plan string, acct accountContext, wallets walletsResponse, now 
 	}
 	q := acct.Data.Quota
 	add("remaining", "可用总额", q.Remaining)
+	// Enterprise plans cap "remaining" by the shared pool, so it can be far below
+	// total - used, which is the personal estimate the web page shows.
+	var personal float64
+	pooled := q.Total != nil && q.Used != nil && q.Remaining != nil
+	if pooled {
+		personal = *q.Total - *q.Used
+		pooled = personal-*q.Remaining > 0.01
+	}
+	if pooled {
+		add("personal", "个人剩余", &personal)
+	}
 	add("total", "总额度", q.Total)
 	add("daily", "每日积分", wallets.Data.DailyCredits.TotalBalance)
 	zone := time.FixedZone("CST", 8*3600)
@@ -154,6 +166,9 @@ func quotaResult(plan string, acct accountContext, wallets walletsResponse, now 
 	// A wallet balance is not its spending limit. Never derive a limit from a local peak.
 	if q.Total != nil && *q.Total > 0 && q.Remaining != nil && *q.Remaining >= 0 && *q.Remaining <= *q.Total {
 		b := pluginapi.QuotaBucket{Window: "套餐积分", RemainingFraction: *q.Remaining / *q.Total, Description: fmt.Sprintf("剩余 %.2f / %.2f 积分", *q.Remaining, *q.Total)}
+		if pooled {
+			b.Description = fmt.Sprintf("实际可用 %.2f / %.2f 积分（企业积分池紧张，个人剩余 %.2f）", *q.Remaining, *q.Total, personal)
+		}
 		if !refresh.IsZero() {
 			b.ResetTime = refresh.Format(time.RFC3339)
 		}

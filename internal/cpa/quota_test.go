@@ -3,6 +3,7 @@ package cpa
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,5 +77,37 @@ func TestBalancesDoNotInventWindows(t *testing.T) {
 	}
 	if _, err := quotaResult("Pro", accountContext{}, walletsResponse{}, time.Now()); err == nil {
 		t.Fatal("missing quota must not look like zero")
+	}
+}
+
+func TestEnterprisePoolCapsRemaining(t *testing.T) {
+	var acct accountContext
+	raw := `{"data":{"quota":{"total":2000,"used":1.5211,"remaining":216.5172}}}`
+	if err := json.Unmarshal([]byte(raw), &acct); err != nil {
+		t.Fatal(err)
+	}
+	result, err := quotaResult("Pro", acct, walletsResponse{}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, m := range result.Summary {
+		got[m.Key] = m.Value
+	}
+	b := result.Groups[0].Buckets[0]
+	if got["remaining"] != 216.52 || got["personal"] != 1998.48 || got["total"] != 2000 ||
+		!strings.Contains(b.Description, "企业积分池") || b.RemainingFraction > 0.11 {
+		t.Fatalf("unexpected pooled quota %+v %+v", got, b)
+	}
+	// Without a pool cap, no extra tag is shown.
+	raw = `{"data":{"quota":{"total":2000,"used":100,"remaining":1900}}}`
+	if err := json.Unmarshal([]byte(raw), &acct); err != nil {
+		t.Fatal(err)
+	}
+	result, _ = quotaResult("Pro", acct, walletsResponse{}, time.Now())
+	for _, m := range result.Summary {
+		if m.Key == "personal" {
+			t.Fatal("personal tag shown without a pool cap")
+		}
 	}
 }
