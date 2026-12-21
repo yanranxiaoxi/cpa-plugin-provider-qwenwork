@@ -135,16 +135,16 @@ type qwenWorkStreamCallback struct {
 }
 
 func TestExecuteFiltersThinkingTags(t *testing.T) {
-	server := newQwenWorkThoughtTestServer(t, false, `{"id":"chatcmpl-test","object":"chat.completion","model":"qwenwork/glm-5.4","choices":[{"index":0,"message":{"role":"assistant","content":"<think>hidden</think>before after"},"finish_reason":"stop"}]}`)
+	server := newQwenWorkThoughtTestServer(t, false, `{"id":"chatcmpl-test","object":"chat.completion","model":"glm-5.4","choices":[{"index":0,"message":{"role":"assistant","content":"<think>hidden</think>before after"},"finish_reason":"stop"}]}`)
 	defer server.Close()
 	mockGateway(t, server.URL)
 	plugin := NewPlugin(nil)
 	defer plugin.cancel()
 	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "think-"+t.Name()))
 	raw := marshalQwenWorkTest(t, pluginapi.ExecutorRequest{
-		Model:        "qwenwork/glm-5.4",
+		Model:        "glm-5.4",
 		AuthProvider: ProviderID,
-		Payload:      []byte(`{"model":"qwenwork/glm-5.4","messages":[{"role":"user","content":"test"}]}`),
+		Payload:      []byte(`{"model":"glm-5.4","messages":[{"role":"user","content":"test"}]}`),
 		StorageJSON:  storage,
 	})
 	result, err := plugin.handleExecute(raw)
@@ -169,16 +169,16 @@ func TestExecuteFiltersThinkingTags(t *testing.T) {
 }
 
 func TestExecuteRejectsUnmatchedThinkClose(t *testing.T) {
-	server := newQwenWorkThoughtTestServer(t, false, `{"id":"chatcmpl-test","object":"chat.completion","model":"qwenwork/glm-5.4","choices":[{"index":0,"message":{"role":"assistant","content":"line</think>garbage"},"finish_reason":"stop"}]}`)
+	server := newQwenWorkThoughtTestServer(t, false, `{"id":"chatcmpl-test","object":"chat.completion","model":"glm-5.4","choices":[{"index":0,"message":{"role":"assistant","content":"line</think>garbage"},"finish_reason":"stop"}]}`)
 	defer server.Close()
 	mockGateway(t, server.URL)
 	plugin := NewPlugin(nil)
 	defer plugin.cancel()
 	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "think-error-"+t.Name()))
 	raw := marshalQwenWorkTest(t, pluginapi.ExecutorRequest{
-		Model:        "qwenwork/glm-5.4",
+		Model:        "glm-5.4",
 		AuthProvider: ProviderID,
-		Payload:      []byte(`{"model":"qwenwork/glm-5.4","messages":[{"role":"user","content":"test"}]}`),
+		Payload:      []byte(`{"model":"glm-5.4","messages":[{"role":"user","content":"test"}]}`),
 		StorageJSON:  storage,
 	})
 	_, err := plugin.handleExecute(raw)
@@ -189,7 +189,7 @@ func TestExecuteRejectsUnmatchedThinkClose(t *testing.T) {
 }
 
 func TestExecuteStreamFiltersThinkingTags(t *testing.T) {
-	server := newQwenWorkThoughtTestServer(t, true, "data: {\"model\":\"qwenwork/glm-5.4\",\"choices\":[{\"delta\":{\"content\":\"<think>hidden</think>before after\"}}]}\n\ndata: [DONE]\n\n")
+	server := newQwenWorkThoughtTestServer(t, true, "data: {\"model\":\"glm-5.4\",\"choices\":[{\"delta\":{\"content\":\"<think>hidden</think>before after\"}}]}\n\ndata: [DONE]\n\n")
 	defer server.Close()
 	mockGateway(t, server.URL)
 	plugin := NewPlugin(nil)
@@ -197,9 +197,9 @@ func TestExecuteStreamFiltersThinkingTags(t *testing.T) {
 	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "think-stream-"+t.Name()))
 	raw := marshalQwenWorkTest(t, rpcExecutorRequest{
 		ExecutorRequest: pluginapi.ExecutorRequest{
-			Model:        "qwenwork/glm-5.4",
+			Model:        "glm-5.4",
 			AuthProvider: ProviderID,
-			Payload:      []byte(`{"model":"qwenwork/glm-5.4","messages":[{"role":"user","content":"test"}]}`),
+			Payload:      []byte(`{"model":"glm-5.4","messages":[{"role":"user","content":"test"}]}`),
 			StorageJSON:  storage,
 		},
 		StreamID: "think-stream",
@@ -244,7 +244,7 @@ func TestExecuteStreamFiltersThinkingTags(t *testing.T) {
 }
 
 func TestExecuteStreamRejectsUnmatchedThinkClose(t *testing.T) {
-	server := newQwenWorkThoughtTestServer(t, true, "data: {\"model\":\"qwenwork/glm-5.4\",\"choices\":[{\"delta\":{\"content\":\"line</think>garbage\"}}]}\n\n")
+	server := newQwenWorkThoughtTestServer(t, true, "data: {\"model\":\"glm-5.4\",\"choices\":[{\"delta\":{\"content\":\"line</think>garbage\"}}]}\n\n")
 	defer server.Close()
 	mockGateway(t, server.URL)
 	plugin := NewPlugin(nil)
@@ -252,9 +252,9 @@ func TestExecuteStreamRejectsUnmatchedThinkClose(t *testing.T) {
 	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "think-error-"+t.Name()))
 	raw := marshalQwenWorkTest(t, rpcExecutorRequest{
 		ExecutorRequest: pluginapi.ExecutorRequest{
-			Model:        "qwenwork/glm-5.4",
+			Model:        "glm-5.4",
 			AuthProvider: ProviderID,
-			Payload:      []byte(`{"model":"qwenwork/glm-5.4","messages":[{"role":"user","content":"test"}]}`),
+			Payload:      []byte(`{"model":"glm-5.4","messages":[{"role":"user","content":"test"}]}`),
 			StorageJSON:  storage,
 		},
 		StreamID: "think-error",
