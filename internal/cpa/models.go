@@ -31,19 +31,15 @@ var modelDefs = []modelDef{
 	{"step-5-preview", "Step-5-Preview", "多模态，擅长 CLI、深研与编程", true, true},
 }
 
-func StaticModels(prefix string) []pluginapi.ModelInfo {
+func StaticModels() []pluginapi.ModelInfo {
 	out := make([]pluginapi.ModelInfo, 0, len(modelDefs))
 	for _, m := range modelDefs {
-		id := m.ID
-		if prefix != "" {
-			id = prefix + "/" + m.ID
-		}
 		mods := []string{"text"}
 		if m.Vision {
 			mods = append(mods, "image")
 		}
 		out = append(out, pluginapi.ModelInfo{
-			ID:                         id,
+			ID:                         m.ID,
 			Object:                     "model",
 			OwnedBy:                    ProviderID,
 			Type:                       "chat",
@@ -77,25 +73,13 @@ func (p *Plugin) handleModelForAuth(raw []byte) (any, error) {
 	}
 
 	// Register upstream IDs as-is; CPA applies aliases and exclusions after discovery.
-	return pluginapi.ModelResponse{Provider: ProviderID, Models: StaticModels("")}, nil
+	return pluginapi.ModelResponse{Provider: ProviderID, Models: StaticModels()}, nil
 }
-func IsKnownModel(id string, prefix string) bool {
-	clean := id
-	if prefix != "" && len(id) > len(prefix)+1 && id[:len(prefix)+1] == prefix+"/" {
-		clean = id[len(prefix)+1:]
-	}
+func IsKnownModel(id string) bool {
 	for _, m := range modelDefs {
-		if m.ID == clean {
+		if m.ID == id {
 			return true
 		}
 	}
 	return false
-}
-
-// CleanModelName still accepts the legacy "qwenwork/" form from older clients.
-func CleanModelName(id string, prefix string) string {
-	if prefix != "" && len(id) > len(prefix)+1 && id[:len(prefix)+1] == prefix+"/" {
-		return id[len(prefix)+1:]
-	}
-	return id
 }

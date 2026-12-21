@@ -57,3 +57,9 @@ func TestHostOwnsModelRules(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyUpstreamModelIDs(t *testing.T) {
+	if !IsKnownModel("flash") || IsKnownModel("qwenwork/flash") {
+		t.Fatal("model IDs must match upstream exactly")
+	}
+}

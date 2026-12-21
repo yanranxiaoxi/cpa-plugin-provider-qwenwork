@@ -24,9 +24,9 @@ func TestExecuteNormalizesResponseModel(t *testing.T) {
 	defer plugin.cancel()
 	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "execute-"+t.Name()))
 	raw := marshalQwenWorkTest(t, pluginapi.ExecutorRequest{
-		Model:        "qwenwork/flash",
+		Model:        "flash",
 		AuthProvider: ProviderID,
-		Payload:      []byte(`{"model":"qwenwork/flash","messages":[{"role":"user","content":"test"}]}`),
+		Payload:      []byte(`{"model":"flash","messages":[{"role":"user","content":"test"}]}`),
 		StorageJSON:  storage,
 	})
 	result, err := plugin.handleExecute(raw)
@@ -86,9 +86,9 @@ func TestExecuteStreamNormalizesResponseModel(t *testing.T) {
 	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "stream-"+t.Name()))
 	raw := marshalQwenWorkTest(t, rpcExecutorRequest{
 		ExecutorRequest: pluginapi.ExecutorRequest{
-			Model:        "qwenwork/flash",
+			Model:        "flash",
 			AuthProvider: ProviderID,
-			Payload:      []byte(`{"model":"qwenwork/flash","messages":[{"role":"user","content":"test"}]}`),
+			Payload:      []byte(`{"model":"flash","messages":[{"role":"user","content":"test"}]}`),
 			StorageJSON:  storage,
 		},
 		StreamID: "stream-1",
@@ -117,7 +117,7 @@ func TestExecuteStreamNormalizesResponseModel(t *testing.T) {
 		}
 	}
 	got := stream.String()
-	if strings.Contains(got, `"model":"qwenwork/`) || !strings.Contains(got, `"model":"flash"`) {
+	if !strings.Contains(got, `"model":"flash"`) {
 		t.Fatalf("stream response model was not normalized: %q", got)
 	}
 	if !strings.Contains(got, "data: [DONE]") {
@@ -354,13 +354,13 @@ func newQwenWorkExecutorTestServer(t *testing.T, stream bool, requestModels chan
 			requestModels <- body.Model
 			if stream {
 				w.Header().Set("Content-Type", "text/event-stream")
-				fmt.Fprint(w, "data: {\"model\":\"qwenwork/flash\",\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\r\n\r\n")
-				fmt.Fprint(w, "data: {\"model\":\"qwenwork/flash\",\"choices\":[],\"usage\":{\"prompt_tokens\":10}}\n\n")
+				fmt.Fprint(w, "data: {\"model\":\"flash\",\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\r\n\r\n")
+				fmt.Fprint(w, "data: {\"model\":\"flash\",\"choices\":[],\"usage\":{\"prompt_tokens\":10}}\n\n")
 				fmt.Fprint(w, "data: [DONE]\n\n")
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"id":"chatcmpl-test","object":"chat.completion","model":"qwenwork/flash","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}`)
+			fmt.Fprint(w, `{"id":"chatcmpl-test","object":"chat.completion","model":"flash","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}`)
 		default:
 			http.NotFound(w, r)
 		}

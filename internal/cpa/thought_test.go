@@ -52,7 +52,7 @@ func TestThoughtFilterSSEAllModels(t *testing.T) {
 	for _, model := range modelDefs {
 		t.Run(model.ID, func(t *testing.T) {
 			filter := newThoughtFilter()
-			line := []byte(fmt.Sprintf(`data: {"model":"qwenwork/%s","choices":[{"delta":{"content":"<think>hidden</think>before after"}}]}`, model.ID))
+			line := []byte(fmt.Sprintf(`data: {"model":"%s","choices":[{"delta":{"content":"<think>hidden</think>before after"}}]}`, model.ID))
 			lines, err := filter.filterSSELine(line)
 			if err != nil {
 				t.Fatal(err)
@@ -72,7 +72,7 @@ func TestThoughtFilterSSENoiseAllModels(t *testing.T) {
 	for _, model := range modelDefs {
 		t.Run(model.ID, func(t *testing.T) {
 			filter := newThoughtFilter()
-			line := []byte(fmt.Sprintf(`data: {"model":"qwenwork/%s","choices":[{"delta":{"content":"line</think>garbage"}}]}`, model.ID))
+			line := []byte(fmt.Sprintf(`data: {"model":"%s","choices":[{"delta":{"content":"line</think>garbage"}}]}`, model.ID))
 			if _, err := filter.filterSSELine(line); err == nil {
 				t.Fatal("expected unmatched thinking close error")
 			}
@@ -140,7 +140,7 @@ func TestThoughtFilterSSESplitTagsAndDoneFlush(t *testing.T) {
 func TestFilterCompletionThoughtsAllModels(t *testing.T) {
 	for _, model := range modelDefs {
 		t.Run(model.ID, func(t *testing.T) {
-			payload := []byte(fmt.Sprintf(`{"model":"qwenwork/%s","choices":[{"message":{"role":"assistant","content":"<think>hidden</think>before after"}}]}`, model.ID))
+			payload := []byte(fmt.Sprintf(`{"model":"%s","choices":[{"message":{"role":"assistant","content":"<think>hidden</think>before after"}}]}`, model.ID))
 			filtered, err := filterCompletionThoughts(payload)
 			if err != nil {
 				t.Fatal(err)

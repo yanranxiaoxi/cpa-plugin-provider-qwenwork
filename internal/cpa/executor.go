@@ -81,8 +81,7 @@ func normalizeSSELineResponseModel(line []byte, model string) []byte {
 }
 
 func (p *Plugin) upstream(model string, payload []byte, stream bool, storageJSON []byte) (*http.Response, error) {
-	clean := CleanModelName(model, ProviderID)
-	if !IsKnownModel(clean, "") {
+	if !IsKnownModel(model) {
 		return nil, pluginabi.NewError("model_not_found", "unknown qwenwork model: "+model, http.StatusNotFound)
 	}
 	if len(payload) == 0 {
@@ -93,7 +92,7 @@ func (p *Plugin) upstream(model string, payload []byte, stream bool, storageJSON
 		return nil, pluginabi.NewError("invalid_request", "payload is not a JSON object", http.StatusBadRequest)
 	}
 	body["stream"], _ = json.Marshal(stream)
-	body["model"], _ = json.Marshal(clean)
+	body["model"], _ = json.Marshal(model)
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -166,7 +165,7 @@ func (p *Plugin) handleExecute(raw []byte) (any, error) {
 		outputErr.Retryable = true
 		return nil, outputErr
 	}
-	body = normalizeResponseModel(body, CleanModelName(req.Model, ProviderID))
+	body = normalizeResponseModel(body, req.Model)
 	headers := http.Header{}
 	if ct := resp.Header.Get("content-type"); ct != "" {
 		headers.Set("content-type", ct)
@@ -201,7 +200,7 @@ func (p *Plugin) handleExecuteStream(raw []byte) (any, error) {
 	if streamID == "" {
 		streamID = newUUID()
 	}
-	responseModel := CleanModelName(req.Model, ProviderID)
+	responseModel := req.Model
 	go func() {
 		defer resp.Body.Close()
 		reader := bufio.NewReaderSize(resp.Body, 32*1024)
