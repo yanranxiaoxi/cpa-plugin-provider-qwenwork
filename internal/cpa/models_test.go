@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/assets"
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginabi"
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginapi"
 )
@@ -116,7 +117,7 @@ func TestAdvertisesBothRegions(t *testing.T) {
 		t.Fatalf("unexpected identifiers %+v", id)
 	}
 	for _, e := range id.Entries {
-		if want[e.Identifier] != e.Name {
+		if want[e.Identifier] != e.Name || !strings.HasPrefix(e.Logo, "data:image/png;base64,") || e.Logo == assets.LogoURL {
 			t.Fatalf("unexpected entry %+v", e)
 		}
 	}

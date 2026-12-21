@@ -81,6 +81,7 @@ type AuthParseResponse struct {
 type AuthProviderEntry struct {
 	Identifier string `json:"identifier"`
 	Name       string `json:"name,omitempty"`
+	Logo       string `json:"logo,omitempty"`
 }
 type AuthLoginStartResponse struct {
 	Provider  string

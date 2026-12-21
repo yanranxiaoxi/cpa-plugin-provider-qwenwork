@@ -6,8 +6,19 @@ import (
 	"encoding/base64"
 )
 
-//go:embed logo.png
-var logo []byte
+var (
+	//go:embed logo.png
+	logo []byte
+	//go:embed oauth.png
+	oauth []byte
+)
 
-// LogoURL is the plugin icon as a data URL, so it renders without network access.
-var LogoURL = "data:image/png;base64," + base64.StdEncoding.EncodeToString(logo)
+// LogoURL is the framed plugin icon; CPAMC fills its plugin tile with it.
+var LogoURL = dataURL(logo)
+
+// OAuthLogoURL is the frameless mark; CPAMC frames OAuth login icons itself.
+var OAuthLogoURL = dataURL(oauth)
+
+func dataURL(png []byte) string {
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+}

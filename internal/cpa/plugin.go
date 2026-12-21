@@ -144,8 +144,7 @@ func (p *Plugin) handleRegister(raw []byte) (any, error) {
 		Metadata: pluginapi.Metadata{
 			Name: "QwenWork Provider", Version: Version, Author: "XiaoXi",
 			GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork",
-			// OAuth entries fall back to this logo.
-			Logo: assets.LogoURL,
+			Logo:             assets.LogoURL,
 		},
 		Capabilities: rpcCapabilities{
 			ModelProvider:         true,
@@ -163,11 +162,11 @@ func (p *Plugin) handleModelStatic(raw []byte) (any, error) {
 	return pluginapi.ModelResponse{Provider: ProviderID, Models: []pluginapi.ModelInfo{}}, nil
 }
 
-// authEntries adds one OAuth login card per region.
+// authEntries adds one OAuth login card per region, with the frameless mark.
 func authEntries() []pluginapi.AuthProviderEntry {
 	out := make([]pluginapi.AuthProviderEntry, len(regions))
 	for i, r := range regions {
-		out[i] = pluginapi.AuthProviderEntry{Identifier: r.ID, Name: r.Name}
+		out[i] = pluginapi.AuthProviderEntry{Identifier: r.ID, Name: r.Name, Logo: assets.OAuthLogoURL}
 	}
 	return out
 }
