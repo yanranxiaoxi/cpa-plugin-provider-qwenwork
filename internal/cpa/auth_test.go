@@ -105,8 +105,8 @@ func TestOAuthLifecycle(t *testing.T) {
 	if err := json.Unmarshal(login.Auth.StorageJSON, &doc); err != nil {
 		t.Fatal(err)
 	}
-	doc["excluded_models"] = []string{"qwenwork/pro"}
-	doc["model_aliases"] = []map[string]string{{"name": "qwenwork/flash", "alias": "fast"}}
+	doc["excluded_models"] = []string{"pro"}
+	doc["model_aliases"] = []map[string]string{{"name": "flash", "alias": "fast"}}
 	doc["disabled"] = true
 	doc["future_field"] = true
 	refreshed, err := p.handleAuthRefresh(marshalQwenWorkTest(t, pluginapi.AuthRefreshRequest{AuthID: login.Auth.ID, StorageJSON: marshalQwenWorkTest(t, doc)}))

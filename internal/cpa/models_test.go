@@ -43,7 +43,7 @@ func TestHostOwnsModelRules(t *testing.T) {
 		raw  string
 		want int
 	}{
-		{`{"type":"qwenwork","auth_kind":"oauth","token":"fixture","excluded_models":["qwenwork/flash"],"model_aliases":[{"name":"qwenwork/pro","alias":"my-pro"}]}`, 14},
+		{`{"type":"qwenwork","auth_kind":"oauth","token":"fixture","excluded_models":["flash"],"model_aliases":[{"name":"pro","alias":"my-pro"}]}`, 14},
 		{`{"type":"qwenwork","auth_kind":"oauth","token":"fixture","disabled":true}`, 0},
 		{`{}`, 0},
 	} {
@@ -52,7 +52,7 @@ func TestHostOwnsModelRules(t *testing.T) {
 			t.Fatal(err)
 		}
 		models := r.(pluginapi.ModelResponse).Models
-		if len(models) != tc.want || tc.want > 0 && models[0].ID != "qwenwork/flash" {
+		if len(models) != tc.want || tc.want > 0 && models[0].ID != "flash" {
 			t.Fatal("wrong discovery catalog")
 		}
 	}

@@ -76,8 +76,8 @@ func (p *Plugin) handleModelForAuth(raw []byte) (any, error) {
 		return pluginapi.ModelResponse{Provider: ProviderID, Models: []pluginapi.ModelInfo{}}, nil
 	}
 
-	// CPA applies global and file-level aliases and exclusions after catalog discovery.
-	return pluginapi.ModelResponse{Provider: ProviderID, Models: StaticModels(ProviderID)}, nil
+	// Register upstream IDs as-is; CPA applies aliases and exclusions after discovery.
+	return pluginapi.ModelResponse{Provider: ProviderID, Models: StaticModels("")}, nil
 }
 func IsKnownModel(id string, prefix string) bool {
 	clean := id
@@ -92,6 +92,7 @@ func IsKnownModel(id string, prefix string) bool {
 	return false
 }
 
+// CleanModelName still accepts the legacy "qwenwork/" form from older clients.
 func CleanModelName(id string, prefix string) string {
 	if prefix != "" && len(id) > len(prefix)+1 && id[:len(prefix)+1] == prefix+"/" {
 		return id[len(prefix)+1:]
