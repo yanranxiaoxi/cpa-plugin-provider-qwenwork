@@ -13,10 +13,10 @@ import (
 )
 
 // ProviderID is the China edition (qwenwork.cn); IntlProviderID is the
-// international edition (qwenwork.ai). Both share one plugin and model catalog.
+// global edition (qwenwork.ai). Both share one plugin and model catalog.
 const (
-	ProviderID     = "qwenwork"
-	IntlProviderID = "qwenwork-ai"
+	ProviderID     = "qwenwork-cn"
+	IntlProviderID = "qwenwork-global"
 )
 
 var Version = "0.1.0-dev"

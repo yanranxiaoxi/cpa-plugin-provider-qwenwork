@@ -91,13 +91,13 @@ func TestCatalogFailureKeepsHostModels(t *testing.T) {
 			io.WriteString(w, body)
 		}))
 		mockGateway(t, srv.URL)
-		_, err := NewPlugin(nil).handleModelForAuth(marshalQwenWorkTest(t, pluginapi.AuthModelRequest{StorageJSON: []byte(`{"type":"qwenwork","auth_kind":"oauth","token":"fixture"}`)}))
+		_, err := NewPlugin(nil).handleModelForAuth(marshalQwenWorkTest(t, pluginapi.AuthModelRequest{StorageJSON: []byte(`{"type":"qwenwork-cn","auth_kind":"oauth","token":"fixture"}`)}))
 		srv.Close()
 		if err == nil {
 			t.Fatal("failed or empty catalog must return an error so CPA keeps its models")
 		}
 	}
-	for _, raw := range []string{`{"type":"qwenwork","auth_kind":"oauth","token":"fixture","disabled":true}`, `{}`} {
+	for _, raw := range []string{`{"type":"qwenwork-cn","auth_kind":"oauth","token":"fixture","disabled":true}`, `{}`} {
 		res, err := NewPlugin(nil).handleModelForAuth(marshalQwenWorkTest(t, pluginapi.AuthModelRequest{StorageJSON: []byte(raw)}))
 		if err != nil || len(res.(pluginapi.ModelResponse).Models) != 0 {
 			t.Fatal("unusable credentials must register no models")

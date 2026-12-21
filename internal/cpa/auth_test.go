@@ -156,7 +156,7 @@ func TestOAuthLifecycle(t *testing.T) {
 }
 func TestRejectLocalAndUnrelatedAuth(t *testing.T) {
 	p := NewPlugin(nil)
-	for _, s := range []string{`{"type":"qwenwork","auth_kind":"local"}`, `{"type":"other","auth_kind":"oauth","token":"fixture"}`, `{}`} {
+	for _, s := range []string{`{"type":"qwenwork-cn","auth_kind":"local"}`, `{"type":"other","auth_kind":"oauth","token":"fixture"}`, `{}`} {
 		r, err := p.handleAuthParse(marshalQwenWorkTest(t, pluginapi.AuthParseRequest{FileName: "qwenwork-other.json", RawJSON: []byte(s)}))
 		if err != nil || r.(pluginapi.AuthParseResponse).Handled {
 			t.Fatal("invalid account accepted")

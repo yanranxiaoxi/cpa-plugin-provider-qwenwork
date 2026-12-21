@@ -22,7 +22,7 @@ func TestExecuteNormalizesResponseModel(t *testing.T) {
 
 	plugin := NewPlugin(nil)
 	defer plugin.cancel()
-	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "execute-"+t.Name()))
+	storage := []byte(fmt.Sprintf(`{"type":"qwenwork-cn","auth_kind":"oauth","token":%q}`, "execute-"+t.Name()))
 	raw := marshalQwenWorkTest(t, pluginapi.ExecutorRequest{
 		Model:        "flash",
 		AuthProvider: ProviderID,
@@ -83,7 +83,7 @@ func TestExecuteStreamNormalizesResponseModel(t *testing.T) {
 		return []byte(`{"ok":true}`), nil
 	})
 	defer plugin.cancel()
-	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "stream-"+t.Name()))
+	storage := []byte(fmt.Sprintf(`{"type":"qwenwork-cn","auth_kind":"oauth","token":%q}`, "stream-"+t.Name()))
 	raw := marshalQwenWorkTest(t, rpcExecutorRequest{
 		ExecutorRequest: pluginapi.ExecutorRequest{
 			Model:        "flash",
@@ -140,7 +140,7 @@ func TestExecuteFiltersThinkingTags(t *testing.T) {
 	mockGateway(t, server.URL)
 	plugin := NewPlugin(nil)
 	defer plugin.cancel()
-	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "think-"+t.Name()))
+	storage := []byte(fmt.Sprintf(`{"type":"qwenwork-cn","auth_kind":"oauth","token":%q}`, "think-"+t.Name()))
 	raw := marshalQwenWorkTest(t, pluginapi.ExecutorRequest{
 		Model:        "glm-5.4",
 		AuthProvider: ProviderID,
@@ -174,7 +174,7 @@ func TestExecuteRejectsUnmatchedThinkClose(t *testing.T) {
 	mockGateway(t, server.URL)
 	plugin := NewPlugin(nil)
 	defer plugin.cancel()
-	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "think-error-"+t.Name()))
+	storage := []byte(fmt.Sprintf(`{"type":"qwenwork-cn","auth_kind":"oauth","token":%q}`, "think-error-"+t.Name()))
 	raw := marshalQwenWorkTest(t, pluginapi.ExecutorRequest{
 		Model:        "glm-5.4",
 		AuthProvider: ProviderID,
@@ -194,7 +194,7 @@ func TestExecuteStreamFiltersThinkingTags(t *testing.T) {
 	mockGateway(t, server.URL)
 	plugin := NewPlugin(nil)
 	defer plugin.cancel()
-	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "think-stream-"+t.Name()))
+	storage := []byte(fmt.Sprintf(`{"type":"qwenwork-cn","auth_kind":"oauth","token":%q}`, "think-stream-"+t.Name()))
 	raw := marshalQwenWorkTest(t, rpcExecutorRequest{
 		ExecutorRequest: pluginapi.ExecutorRequest{
 			Model:        "glm-5.4",
@@ -249,7 +249,7 @@ func TestExecuteStreamRejectsUnmatchedThinkClose(t *testing.T) {
 	mockGateway(t, server.URL)
 	plugin := NewPlugin(nil)
 	defer plugin.cancel()
-	storage := []byte(fmt.Sprintf(`{"type":"qwenwork","auth_kind":"oauth","token":%q}`, "think-error-"+t.Name()))
+	storage := []byte(fmt.Sprintf(`{"type":"qwenwork-cn","auth_kind":"oauth","token":%q}`, "think-error-"+t.Name()))
 	raw := marshalQwenWorkTest(t, rpcExecutorRequest{
 		ExecutorRequest: pluginapi.ExecutorRequest{
 			Model:        "glm-5.4",

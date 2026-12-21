@@ -4,13 +4,13 @@
 
 ## 使用
 
-1. 使用支持插件的 CPA v8 和配套 CPAMC。将与宿主系统及架构匹配的动态库安装到 CPA 插件目录，例如 `plugins/linux/amd64/provider-qwenwork.so`，在「插件」中启用 `provider-qwenwork`。不要同时启用其他占用提供商 ID `qwenwork` 或 `qwenwork-ai` 的插件。
+1. 使用支持插件的 CPA v8 和配套 CPAMC。将与宿主系统及架构匹配的动态库安装到 CPA 插件目录，例如 `plugins/linux/amd64/provider-qwenwork.so`，在「插件」中启用 `provider-qwenwork`。不要同时启用其他占用提供商 ID `qwenwork-cn` 或 `qwenwork-global` 的插件。
 2. 在「OAuth 登录」按账号所属版本选择入口，打开链接，选择账号并确认，5 分钟内完成。返回管理页面等待结果，超时重新发起。不要分享授权链接或认证文件。
 
    | 入口 | 版本 | 提供商 ID | 认证文件 |
    | --- | --- | --- | --- |
-   | 千问办公 | 中国版 `qwenwork.cn` | `qwenwork` | `qwenwork-*.json` |
-   | QwenWork | 国际版 `qwenwork.ai` | `qwenwork-ai` | `qwenwork-ai-*.json` |
+   | 千问办公 | 中国版 `qwenwork.cn` | `qwenwork-cn` | `qwenwork-cn-*.json` |
+   | QwenWork | 国际版 `qwenwork.ai` | `qwenwork-global` | `qwenwork-global-*.json` |
 
    两个版本账号互不通用，网关、OAuth 客户端和回调均取自官方桌面客户端。之后的续期、推理和额度查询都自动使用认证文件所属版本。
 3. 在「认证文件」查看相应账号的模型，模型 ID 与千问办公上游一致（例如 `flash`、`qwen4-max`）。与其他渠道同名的模型由 CPA 按路由规则选择。模型列表实时读取官方客户端使用的模型目录（`/api/desktop/chat-modes`），只收录已启用的模型，名称、上下文长度和图片输入能力均取自目录，官方增删模型后无需更新插件。CPA 在加载或刷新凭据时重新获取；获取失败时保留上一次的模型列表。CPA 负责排除、别名及路由，刷新凭据保留已有规则。上游使用 Chat Completions，支持流式输出与工具调用，其他协议由 CPA 转换。
