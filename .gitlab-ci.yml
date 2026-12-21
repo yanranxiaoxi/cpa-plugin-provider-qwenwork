@@ -8,7 +8,7 @@ default:
   tags: [linux, docker]
 
 variables:
-  PLUGIN: qwenwork
+  PLUGIN: provider-qwenwork
   ENTRY: ./cmd/qwenwork-plugin
   VERSION_SYMBOL: gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/cpa.Version
 

@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginabi"
@@ -19,6 +20,9 @@ func TestRegistrationUsesOAuthModelScope(test *testing.T) {
 	registration, ok := result.(rpcRegistration)
 	if !ok {
 		test.Fatalf("expected rpcRegistration, got %T", result)
+	}
+	if !strings.HasPrefix(registration.Metadata.Logo, "data:image/png;base64,iVBORw0KGgo") {
+		test.Fatal("plugin logo must be an embedded PNG data URL")
 	}
 	if registration.Capabilities.ExecutorModelScope != pluginapi.ExecutorModelScopeOAuth {
 		test.Fatalf("model scope = %q, want %q", registration.Capabilities.ExecutorModelScope, pluginapi.ExecutorModelScopeOAuth)

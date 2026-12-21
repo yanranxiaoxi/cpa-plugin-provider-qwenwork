@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 
+	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/assets"
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginabi"
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginapi"
 )
@@ -143,6 +144,8 @@ func (p *Plugin) handleRegister(raw []byte) (any, error) {
 		Metadata: pluginapi.Metadata{
 			Name: "QwenWork (千问办公) Provider", Version: Version, Author: "XiaoXi",
 			GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork",
+			// OAuth entries fall back to this logo.
+			Logo: assets.LogoURL,
 		},
 		Capabilities: rpcCapabilities{
 			ModelProvider:         true,

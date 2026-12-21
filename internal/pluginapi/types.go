@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-type Metadata struct{ Name, Version, Author, GitHubRepository string }
+type Metadata struct{ Name, Version, Author, GitHubRepository, Logo string }
 type AuthParseRequest struct {
 	FileName string
 	RawJSON  []byte

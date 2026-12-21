@@ -4,7 +4,7 @@
 
 ## 使用
 
-1. 使用支持插件的 CPA v8 和配套 CPAMC。将与宿主系统及架构匹配的动态库安装到 CPA 插件目录，例如 `plugins/linux/amd64/qwenwork.so`，在「插件」中启用 `qwenwork`。不要同时启用其他占用同一提供商 ID 的插件。
+1. 使用支持插件的 CPA v8 和配套 CPAMC。将与宿主系统及架构匹配的动态库安装到 CPA 插件目录，例如 `plugins/linux/amd64/provider-qwenwork.so`，在「插件」中启用 `provider-qwenwork`。不要同时启用其他占用提供商 ID `qwenwork` 或 `qwenwork-ai` 的插件。
 2. 在「OAuth 登录」按账号所属版本选择入口，打开链接，选择账号并确认，5 分钟内完成。返回管理页面等待结果，超时重新发起。不要分享授权链接或认证文件。
 
    | 入口 | 版本 | 提供商 ID | 认证文件 |
@@ -26,7 +26,7 @@
 go test ./...
 CGO_ENABLED=1 go build -trimpath -buildmode=c-shared \
   -ldflags '-s -w -X gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/cpa.Version=0.1.0' \
-  -o qwenwork.so ./cmd/qwenwork-plugin
+  -o provider-qwenwork.so ./cmd/qwenwork-plugin
 ```
 
 测试使用本地模拟 HTTP 服务，不访问真实账号。发布前还应在目标 CPA 上检查登录、重启后的凭据加载、别名和排除请求路由、实际推理及与平台对账。
