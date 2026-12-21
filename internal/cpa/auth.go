@@ -22,6 +22,7 @@ import (
 const deviceFlowTTL = 5 * time.Minute
 
 type loginState struct {
+	region    region
 	verifier  string
 	machineID string
 	createdAt time.Time
@@ -62,13 +63,21 @@ func sweepLogins() {
 }
 
 func (p *Plugin) handleAuthLoginStart(raw []byte) (any, error) {
+	var req pluginapi.AuthLoginStartRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return nil, fmt.Errorf("decode auth.login.start: %w", err)
+	}
+	r, ok := regionOf(req.Provider)
+	if !ok {
+		return nil, pluginabi.NewError("unknown_provider", "unknown qwenwork login: "+req.Provider, http.StatusBadRequest)
+	}
 	sweepLogins()
 	verifier, challenge := newPKCE()
 	nonce := newUUID()
 	machineID := newUUID()
 
 	loginMu.Lock()
-	logins[nonce] = &loginState{verifier: verifier, machineID: machineID, createdAt: time.Now()}
+	logins[nonce] = &loginState{region: r, verifier: verifier, machineID: machineID, createdAt: time.Now()}
 	loginMu.Unlock()
 
 	q := url.Values{}
@@ -76,12 +85,12 @@ func (p *Plugin) handleAuthLoginStart(raw []byte) (any, error) {
 	q.Set("challenge_method", "S256")
 	q.Set("nonce", nonce)
 	q.Set("machine_id", machineID)
-	q.Set("client_id", oauthClientID)
-	q.Set("redirect_uri", oauthRedirect)
+	q.Set("client_id", r.ClientID)
+	q.Set("redirect_uri", r.Redirect)
 
-	deviceURL := defaultOrigin + "/device/selectAccounts?" + q.Encode()
+	deviceURL := r.Origin + "/device/selectAccounts?" + q.Encode()
 	return pluginapi.AuthLoginStartResponse{
-		Provider:  ProviderID,
+		Provider:  r.ID,
 		URL:       deviceURL,
 		State:     nonce,
 		ExpiresAt: time.Now().Add(deviceFlowTTL),
@@ -111,7 +120,7 @@ func (p *Plugin) handleAuthLoginPoll(raw []byte) (any, error) {
 	q.Set("nonce", req.State)
 	q.Set("verifier", st.verifier)
 	q.Set("challenge_method", "S256")
-	httpReq, err := http.NewRequest(http.MethodGet, defaultOrigin+"/api/v1/deviceToken/poll?"+q.Encode(), nil)
+	httpReq, err := http.NewRequest(http.MethodGet, st.region.Origin+"/api/v1/deviceToken/poll?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -153,17 +162,18 @@ func (p *Plugin) handleAuthLoginPoll(raw []byte) (any, error) {
 	if out.RefreshToken == "" {
 		return pluginapi.AuthLoginPollResponse{Status: pluginapi.AuthLoginStatusError, Message: "取票响应缺少 refresh_token"}, nil
 	}
-	uid, label := fetchUserIdentity(token)
+	r := st.region
+	uid, label := fetchUserIdentity(r, token)
 	suffix := shortHash(token)
 	if uid != "" {
 		suffix = shortHash(uid)
 	}
-	accountID := "qwenwork-" + suffix
-	displayLabel := firstNonEmpty(label, "千问办公")
+	accountID := r.ID + "-" + suffix
+	displayLabel := firstNonEmpty(label, r.Name)
 	cred := credentialFile{
-		Type:             ProviderID,
-		Provider:         ProviderID,
-		OAuthProvider:    ProviderID,
+		Type:             r.ID,
+		Provider:         r.ID,
+		OAuthProvider:    r.ID,
 		AuthKind:         "oauth",
 		AccountID:        accountID,
 		UpdatedAt:        time.Now().Format(time.RFC3339),
@@ -174,19 +184,19 @@ func (p *Plugin) handleAuthLoginPoll(raw []byte) (any, error) {
 		MachineID:        st.machineID,
 		UID:              uid,
 		Label:            displayLabel,
-		Name:             "千问办公 OAuth（" + displayLabel + "）",
+		Name:             r.Name + " OAuth（" + displayLabel + "）",
 		DisplayName:      displayLabel,
 		KeySource:        "oauth",
 	}
 	rawStorage, _ := json.Marshal(cred)
 	auth := pluginapi.AuthData{
-		Provider:         ProviderID,
+		Provider:         r.ID,
 		ID:               accountID,
 		FileName:         accountID + ".json",
 		Label:            displayLabel,
 		StorageJSON:      rawStorage,
 		Metadata:         map[string]any{"uid": uid, "machine_id": st.machineID},
-		Attributes:       map[string]string{"auth_provider": ProviderID},
+		Attributes:       map[string]string{"auth_provider": r.ID},
 		NextRefreshAfter: nextRefresh(out.ExpiresAt),
 	}
 	loginMu.Lock()
@@ -214,24 +224,25 @@ func (p *Plugin) handleAuthParse(raw []byte) (any, error) {
 	if !doc.valid() {
 		return pluginapi.AuthParseResponse{}, nil
 	}
+	r, _ := regionOf(doc.Type)
 	id := doc.AccountID
 	if id == "" {
-		id = ProviderID + "-" + shortHash(firstNonEmpty(doc.UID, doc.Token))
+		id = r.ID + "-" + shortHash(firstNonEmpty(doc.UID, doc.Token))
 	}
 	fileName := req.FileName
-	label := firstNonEmpty(doc.DisplayName, doc.Label, "千问办公")
+	label := firstNonEmpty(doc.DisplayName, doc.Label, r.Name)
 	if fileName == "" || !strings.HasSuffix(fileName, ".json") {
 		fileName = id + ".json"
 	}
 	auth := pluginapi.AuthData{
-		Provider:         ProviderID,
+		Provider:         r.ID,
 		ID:               id,
 		FileName:         fileName,
 		Label:            label,
 		Disabled:         doc.Disabled,
 		Metadata:         map[string]any{"uid": doc.UID, "auth_kind": doc.AuthKind, "note": doc.Note},
 		StorageJSON:      req.RawJSON,
-		Attributes:       map[string]string{"auth_provider": ProviderID},
+		Attributes:       map[string]string{"auth_provider": r.ID},
 		NextRefreshAfter: nextRefresh(doc.ExpiresAt),
 	}
 	return pluginapi.AuthParseResponse{Handled: true, Auth: auth}, nil
@@ -246,12 +257,13 @@ func (p *Plugin) handleAuthRefresh(raw []byte) (any, error) {
 	if json.Unmarshal(req.StorageJSON, &doc) != nil || !doc.valid() || doc.RefreshToken == "" {
 		return nil, fmt.Errorf("请重新授权千问办公")
 	}
+	r, _ := regionOf(doc.Type)
 	body, _ := json.Marshal(map[string]any{
 		"refresh_token": doc.RefreshToken,
-		"client_id":     oauthClientID,
-		"redirect_uri":  oauthRedirect,
+		"client_id":     r.ClientID,
+		"redirect_uri":  r.Redirect,
 	})
-	httpReq, err := http.NewRequest(http.MethodPost, defaultOrigin+"/api/v1/deviceToken/refresh", bytes.NewReader(body))
+	httpReq, err := http.NewRequest(http.MethodPost, r.Origin+"/api/v1/deviceToken/refresh", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -302,16 +314,16 @@ func (p *Plugin) handleAuthRefresh(raw []byte) (any, error) {
 	}
 	next := nextRefresh(doc.ExpiresAt)
 	auth := pluginapi.AuthData{
-		Provider: ProviderID, ID: req.AuthID, Disabled: doc.Disabled,
-		Label: firstNonEmpty(doc.DisplayName, doc.Label, "千问办公"), StorageJSON: rawStorage,
+		Provider: r.ID, ID: req.AuthID, Disabled: doc.Disabled,
+		Label: firstNonEmpty(doc.DisplayName, doc.Label, r.Name), StorageJSON: rawStorage,
 		Metadata:   map[string]any{"uid": doc.UID, "auth_kind": doc.AuthKind, "note": doc.Note},
-		Attributes: map[string]string{"auth_provider": ProviderID}, NextRefreshAfter: next,
+		Attributes: map[string]string{"auth_provider": r.ID}, NextRefreshAfter: next,
 	}
 	return pluginapi.AuthRefreshResponse{Auth: auth, NextRefreshAfter: next}, nil
 }
 
-func fetchUserIdentity(token string) (uid, label string) {
-	req, err := http.NewRequest(http.MethodGet, defaultOrigin+"/api/v1/adapter/user/account-context?include=user,plan,quota", nil)
+func fetchUserIdentity(r region, token string) (uid, label string) {
+	req, err := http.NewRequest(http.MethodGet, r.Origin+"/api/v1/adapter/user/account-context?include=user,plan,quota", nil)
 	if err != nil {
 		return "", ""
 	}

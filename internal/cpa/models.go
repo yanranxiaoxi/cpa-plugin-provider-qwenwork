@@ -73,7 +73,7 @@ func (p *Plugin) handleModelForAuth(raw []byte) (any, error) {
 	}
 
 	// Register upstream IDs as-is; CPA applies aliases and exclusions after discovery.
-	return pluginapi.ModelResponse{Provider: ProviderID, Models: StaticModels()}, nil
+	return pluginapi.ModelResponse{Provider: doc.Type, Models: StaticModels()}, nil
 }
 func IsKnownModel(id string) bool {
 	for _, m := range modelDefs {

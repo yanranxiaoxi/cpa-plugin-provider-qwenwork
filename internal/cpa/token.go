@@ -15,13 +15,35 @@ import (
 )
 
 const (
-	defaultOrigin  = "https://gateway.qwenwork.cn"
-	oauthClientID  = "e883ade2-e6e3-4d6d-adf7-f92ceff5fdcb"
-	oauthRedirect  = "qwenwork-cn://"
 	clientVersion  = "2.1.0"
 	releaseVersion = "2.1.0-26111906"
 	clientBuild    = "26111906"
 )
+
+// region is one QwenWork deployment. Values come from the official desktop clients.
+type region struct{ ID, Name, Origin, ClientID, Redirect string }
+
+var regions = []region{
+	{ProviderID, "千问办公", "https://gateway.qwenwork.cn", "e883ade2-e6e3-4d6d-adf7-f92ceff5fdcb", "qwenwork-cn://"},
+	{IntlProviderID, "QwenWork", "https://gateway.qwenwork.ai", "cc65e5fc-05bd-4f5d-a4e8-0df19aa3d75a", "qwenwork://"},
+}
+
+func regionOf(id string) (region, bool) {
+	for _, r := range regions {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	return region{}, false
+}
+
+func providerIDs() []string {
+	ids := make([]string, len(regions))
+	for i, r := range regions {
+		ids[i] = r.ID
+	}
+	return ids
+}
 
 // credentialFile is the on-disk shape shared with the host auth store.
 type credentialFile struct {
@@ -46,17 +68,22 @@ type credentialFile struct {
 }
 
 func (f credentialFile) valid() bool {
-	return f.Type == ProviderID && f.AuthKind == "oauth" && strings.TrimSpace(f.Token) != ""
+	_, ok := regionOf(f.Type)
+	return ok && f.AuthKind == "oauth" && strings.TrimSpace(f.Token) != ""
 }
 
-type credential struct{ token string }
+type credential struct {
+	token  string
+	region region
+}
 
 func credentialFromStorage(raw []byte) (*credential, error) {
 	var f credentialFile
 	if json.Unmarshal(raw, &f) != nil || !f.valid() || f.Disabled {
 		return nil, errors.New("请在 OAuth 登录页授权千问办公")
 	}
-	return &credential{token: f.Token}, nil
+	r, _ := regionOf(f.Type)
+	return &credential{token: f.Token, region: r}, nil
 }
 func (c *credential) key() string {
 	sum := sha256.Sum256([]byte(c.token))
@@ -93,7 +120,7 @@ func ensureSessionFor(cred *credential) (*sessionTicket, error) {
 }
 
 func mintLocked(cred *credential, key string) (*sessionTicket, error) {
-	req, err := http.NewRequest(http.MethodPost, defaultOrigin+"/api/desktop-sessions", bytes.NewReader([]byte("{}")))
+	req, err := http.NewRequest(http.MethodPost, cred.region.Origin+"/api/desktop-sessions", bytes.NewReader([]byte("{}")))
 	if err != nil {
 		return nil, err
 	}

@@ -11,6 +11,7 @@ type AuthParseRequest struct {
 	FileName string
 	RawJSON  []byte
 }
+type AuthLoginStartRequest struct{ Provider string }
 type AuthLoginPollRequest struct{ State string }
 type AuthRefreshRequest struct {
 	AuthID      string

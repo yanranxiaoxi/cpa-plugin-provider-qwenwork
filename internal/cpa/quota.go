@@ -69,23 +69,23 @@ func fetchJSON(p *Plugin, cred *credential, url string, out any) error {
 func fetchQuotaData(p *Plugin, cred *credential) (accountContext, walletsResponse, error) {
 	var acct accountContext
 	var wallets walletsResponse
-	if err := fetchJSON(p, cred, defaultOrigin+"/api/v1/adapter/user/account-context?include=user,plan,quota", &acct); err != nil {
+	if err := fetchJSON(p, cred, cred.region.Origin+"/api/v1/adapter/user/account-context?include=user,plan,quota", &acct); err != nil {
 		return acct, wallets, fmt.Errorf("查询账户失败: %w", err)
 	}
-	if err := fetchJSON(p, cred, defaultOrigin+"/api/v1/adapter/user/wallets", &wallets); err != nil {
+	if err := fetchJSON(p, cred, cred.region.Origin+"/api/v1/adapter/user/wallets", &wallets); err != nil {
 		return acct, walletsResponse{}, nil
 	}
 	return acct, wallets, nil
 }
 
 func (p *Plugin) handleQuotaIdentifier() (any, error) {
-	return rpcIdentifierResponse{Identifier: ProviderID, Identifiers: []string{ProviderID}, CredentialProviders: []string{ProviderID}}, nil
+	return rpcIdentifierResponse{Identifier: ProviderID, Identifiers: providerIDs(), CredentialProviders: providerIDs()}, nil
 }
 
 func (p *Plugin) handleQuotaDescribe() (any, error) {
 	return pluginapi.QuotaDescribeResponse{
-		SupportedProviders: []string{ProviderID},
-		DisplayName:        "千问办公额度",
+		SupportedProviders: providerIDs(),
+		DisplayName:        "QwenWork (千问办公) 额度",
 		SupportsReset:      false,
 	}, nil
 }
@@ -105,7 +105,7 @@ func (p *Plugin) handleQuotaFetch(raw []byte) (any, error) {
 	}
 	planName := acct.Data.Plan.Name
 	if planName == "" {
-		planName = "千问办公"
+		planName = cred.region.Name
 	}
 	return quotaResult(planName, acct, wallets, time.Now())
 }

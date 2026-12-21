@@ -11,7 +11,12 @@ import (
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginapi"
 )
 
-const ProviderID = "qwenwork"
+// ProviderID is the China edition (qwenwork.cn); IntlProviderID is the
+// international edition (qwenwork.ai). Both share one plugin and model catalog.
+const (
+	ProviderID     = "qwenwork"
+	IntlProviderID = "qwenwork-ai"
+)
 
 var Version = "0.1.0-dev"
 
@@ -100,7 +105,7 @@ func (p *Plugin) HandleMethod(method string, raw []byte) (any, error) {
 		p.cancel()
 		return map[string]any{"shutdown": true}, nil
 	case pluginabi.MethodAuthIdentifier:
-		return rpcIdentifierResponse{Identifier: ProviderID, Identifiers: []string{ProviderID}, CredentialProviders: []string{ProviderID}, Entries: []pluginapi.AuthProviderEntry{{Identifier: ProviderID, Name: "千问办公"}}}, nil
+		return rpcIdentifierResponse{Identifier: ProviderID, Identifiers: providerIDs(), CredentialProviders: providerIDs(), Entries: authEntries()}, nil
 	case pluginabi.MethodAuthParse:
 		return p.handleAuthParse(raw)
 	case pluginabi.MethodAuthRefresh:
@@ -114,7 +119,7 @@ func (p *Plugin) HandleMethod(method string, raw []byte) (any, error) {
 	case pluginabi.MethodModelForAuth:
 		return p.handleModelForAuth(raw)
 	case pluginabi.MethodExecutorIdentifier:
-		return rpcIdentifierResponse{Identifier: ProviderID, Identifiers: []string{ProviderID}}, nil
+		return rpcIdentifierResponse{Identifier: ProviderID, Identifiers: providerIDs()}, nil
 	case pluginabi.MethodExecutorExecute:
 		return p.handleExecute(raw)
 	case pluginabi.MethodExecutorExecuteStream:
@@ -136,7 +141,7 @@ func (p *Plugin) handleRegister(raw []byte) (any, error) {
 	return rpcRegistration{
 		SchemaVersion: pluginabi.SchemaVersion,
 		Metadata: pluginapi.Metadata{
-			Name: "千问办公", Version: Version, Author: "XiaoXi",
+			Name: "QwenWork (千问办公) Provider", Version: Version, Author: "XiaoXi",
 			GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork",
 		},
 		Capabilities: rpcCapabilities{
@@ -153,4 +158,13 @@ func (p *Plugin) handleRegister(raw []byte) (any, error) {
 
 func (p *Plugin) handleModelStatic(raw []byte) (any, error) {
 	return pluginapi.ModelResponse{Provider: ProviderID, Models: []pluginapi.ModelInfo{}}, nil
+}
+
+// authEntries adds one OAuth login card per region.
+func authEntries() []pluginapi.AuthProviderEntry {
+	out := make([]pluginapi.AuthProviderEntry, len(regions))
+	for i, r := range regions {
+		out[i] = pluginapi.AuthProviderEntry{Identifier: r.ID, Name: r.Name}
+	}
+	return out
 }

@@ -63,3 +63,20 @@ func TestOnlyUpstreamModelIDs(t *testing.T) {
 		t.Fatal("model IDs must match upstream exactly")
 	}
 }
+
+func TestAdvertisesBothRegions(t *testing.T) {
+	raw, err := NewPlugin(nil).HandleMethod(pluginabi.MethodAuthIdentifier, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := raw.(rpcIdentifierResponse)
+	want := map[string]string{ProviderID: "千问办公", IntlProviderID: "QwenWork"}
+	if len(id.Entries) != len(want) || len(id.Identifiers) != len(want) || len(id.CredentialProviders) != len(want) {
+		t.Fatalf("unexpected identifiers %+v", id)
+	}
+	for _, e := range id.Entries {
+		if want[e.Identifier] != e.Name {
+			t.Fatalf("unexpected entry %+v", e)
+		}
+	}
+}
