@@ -4,7 +4,7 @@
 
 ## 使用
 
-1. 使用支持插件的 CPA v8 和配套 CPAMC。将与宿主系统及架构匹配的动态库安装到 CPA 插件目录，例如 `plugins/linux/amd64/provider-qwenwork.so`，在「插件」中启用 `provider-qwenwork`。不要同时启用其他占用提供商 ID `qwenwork-cn` 或 `qwenwork-global` 的插件。
+1. 使用支持插件的 CPA v8 和配套 CPAMC。将与宿主系统及架构匹配的动态库安装到 CPA 插件目录，例如 `plugins/linux/amd64/provider-qwenwork.so`（macOS 为 `.dylib`，Windows 为 `.dll`），在「插件」中启用 `provider-qwenwork`。不要同时启用其他占用提供商 ID `qwenwork-cn` 或 `qwenwork-global` 的插件。
 2. 在「OAuth 登录」按账号所属版本选择入口，打开链接，选择账号并确认，5 分钟内完成。返回管理页面等待结果，超时重新发起。不要分享授权链接或认证文件。
 
    | 入口 | 版本 | 提供商 ID | 认证文件 |
@@ -19,6 +19,8 @@
 插件非官方，依赖平台接口及授权政策；请仅在允许的范围内使用自己的账号。账号失效且无法刷新时，请重新授权。插件 HTTP 请求使用 Go 默认环境代理，不读取 CPA 单凭据代理设置。
 
 ## 本地构建
+
+正式版提供 Linux、macOS（12 及以上）和 Windows 的 amd64 与 arm64 安装包，Nightly 只提供 Linux amd64。Linux 包需要 glibc 2.17 及以上，不支持 Alpine 等 musl 系统。
 
 需要 Go 1.24+、CGO 和目标平台的 C 编译器。以 Linux 为例：
 
