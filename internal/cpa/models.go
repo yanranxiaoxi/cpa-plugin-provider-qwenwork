@@ -54,7 +54,7 @@ func (p *Plugin) fetchModels(cred *credential) ([]pluginapi.ModelInfo, error) {
 			ID:                         id,
 			Object:                     "model",
 			OwnedBy:                    cred.region.ID,
-			Type:                       "chat",
+			Type:                       "qwenwork",
 			DisplayName:                cmp.Or(pick(e.I18N.DisplayName), id),
 			Name:                       id,
 			Description:                pick(e.I18N.Description),

@@ -75,6 +75,9 @@ func TestModelsComeFromCatalog(t *testing.T) {
 			}
 			// CPA, not the plugin, applies file-level exclusions and aliases.
 			flash := got.Models[0]
+			if flash.Type != "qwenwork" || got.Models[1].Type != "qwenwork" || flash.OwnedBy != r.ID {
+				t.Fatalf("unexpected model family or region: %+v", got.Models)
+			}
 			if flash.DisplayName != name || flash.ContextLength != 1000000 || len(flash.SupportedInputModalities) != 2 || got.Models[1].DisplayName != "Pro" {
 				t.Fatalf("unexpected model fields %+v", flash)
 			}
