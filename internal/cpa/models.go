@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginapi"
@@ -14,11 +15,15 @@ import (
 const catalogPath = "/api/desktop/chat-modes"
 
 type catalogEntry struct {
-	Key            string `json:"key"`
-	Enable         bool   `json:"enable"`
-	IsVL           bool   `json:"is_vl"`
-	MaxInputTokens int64  `json:"max_input_tokens"`
-	I18N           struct {
+	Key             string   `json:"key"`
+	Enable          bool     `json:"enable"`
+	IsVL            bool     `json:"is_vl"`
+	MaxInputTokens  int64    `json:"max_input_tokens"`
+	MaxOutputTokens int64    `json:"max_output_tokens"`
+	Inputs          []string `json:"input_modalities"`
+	Outputs         []string `json:"output_modalities"`
+	Parameters      []string `json:"supported_parameters"`
+	I18N            struct {
 		DisplayName map[string]string `json:"display_name"`
 		Description map[string]string `json:"description"`
 	} `json:"i18n"`
@@ -42,13 +47,20 @@ func (p *Plugin) fetchModels(cred *credential) ([]pluginapi.ModelInfo, error) {
 	seen := map[string]bool{}
 	for _, e := range out.Catalog {
 		id := strings.TrimSpace(e.Key)
-		if !e.Enable || id == "" || seen[id] {
+		if !e.Enable || id == "" || seen[id] || (len(e.Outputs) > 0 && !slices.Contains(e.Outputs, "text")) {
 			continue
 		}
 		seen[id] = true
-		inputs := []string{"text"}
-		if e.IsVL {
-			inputs = append(inputs, "image")
+		inputs := e.Inputs
+		if len(inputs) == 0 {
+			inputs = []string{"text"}
+			if e.IsVL {
+				inputs = append(inputs, "image")
+			}
+		}
+		params := e.Parameters
+		if params == nil {
+			params = []string{"temperature", "top_p", "max_tokens", "stream", "tools", "tool_choice"}
 		}
 		models = append(models, pluginapi.ModelInfo{
 			ID:                         id,
@@ -58,10 +70,12 @@ func (p *Plugin) fetchModels(cred *credential) ([]pluginapi.ModelInfo, error) {
 			DisplayName:                cmp.Or(pick(e.I18N.DisplayName), id),
 			Name:                       id,
 			Description:                pick(e.I18N.Description),
-			ContextLength:              e.MaxInputTokens,
-			InputTokenLimit:            e.MaxInputTokens,
+			ContextLength:              max(e.MaxInputTokens, 0),
+			InputTokenLimit:            max(e.MaxInputTokens, 0),
+			MaxCompletionTokens:        max(e.MaxOutputTokens, 0),
+			OutputTokenLimit:           max(e.MaxOutputTokens, 0),
 			SupportedGenerationMethods: []string{"chat"},
-			SupportedParameters:        []string{"temperature", "top_p", "max_tokens", "stream", "tools", "tool_choice"},
+			SupportedParameters:        params,
 			SupportedInputModalities:   inputs,
 			SupportedOutputModalities:  []string{"text"},
 		})

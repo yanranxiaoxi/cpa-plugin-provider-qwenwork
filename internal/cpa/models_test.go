@@ -47,7 +47,8 @@ func TestStaticModelsAreEmpty(test *testing.T) {
 
 const catalogFixture = `{"schema_version":2,"catalog":[
 {"key":"flash","enable":true,"is_vl":true,"max_input_tokens":1000000,"i18n":{"display_name":{"en":"Standard","zh":"标准"},"description":{"en":"Fast","zh":"极速"}}},
-{"key":"pro","enable":true,"is_vl":false,"i18n":{"display_name":{"en":"Pro"}}},
+{"key":"pro","enable":true,"input_modalities":["text","video"],"output_modalities":["text","image"],"max_output_tokens":4096,"supported_parameters":["stream"],"i18n":{"display_name":{"en":"Pro"}}},
+{"key":"tts","enable":true,"output_modalities":["audio"]},
 {"key":"retired","enable":false,"i18n":{}},
 {"key":"flash","enable":true,"i18n":{}}]}`
 
@@ -75,6 +76,10 @@ func TestModelsComeFromCatalog(t *testing.T) {
 			}
 			// CPA, not the plugin, applies file-level exclusions and aliases.
 			flash := got.Models[0]
+			pro := got.Models[1]
+			if pro.MaxCompletionTokens != 4096 || pro.OutputTokenLimit != 4096 || strings.Join(pro.SupportedParameters, ",") != "stream" || strings.Join(pro.SupportedInputModalities, ",") != "text,video" || strings.Join(pro.SupportedOutputModalities, ",") != "text" {
+				t.Fatalf("unexpected explicit capabilities: %+v", pro)
+			}
 			if flash.Type != "qwenwork" || got.Models[1].Type != "qwenwork" || flash.OwnedBy != r.ID {
 				t.Fatalf("unexpected model family or region: %+v", got.Models)
 			}
