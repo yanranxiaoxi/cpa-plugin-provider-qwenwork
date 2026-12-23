@@ -20,6 +20,10 @@
 
 若目录提供显式输入模态、支持参数和输出上限，则优先采用；未提供时沿用 `is_vl` 等原有信息。只注册可输出文本的对话能力，图片输入不代表图片生成。
 
+模型说明保留原文，并按目录追加价格倍率、有效活动的标签与时间窗（含上游时区）、上下文档位及默认标记。倍率不是绝对单价，活动状态以最近一次目录刷新为准。档位仅供参考，不改变模型名或 `max_input_tokens` 上限。
+
+仅在 `is_reasoning` 为真且策略包含有效 `effort` 时声明思考档位。桌面档位不是完整的 API 枚举，另保留中国区实测可用的 `deepseek-flash` 的 medium 和 `qwen3.8-flash` 的 high、关闭思考。模型说明优先展示默认策略对应的强度，缺失时参考 `thinking_config` 和 `model_params`，不改写请求。
+
 ## 本地构建
 
 正式版提供 Linux、macOS（12 及以上）和 Windows 的 amd64 与 arm64 安装包，Nightly 只提供 Linux amd64。Linux 包需要 glibc 2.17 及以上，不支持 Alpine 等 musl 系统。

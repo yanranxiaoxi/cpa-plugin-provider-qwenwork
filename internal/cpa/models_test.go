@@ -1,6 +1,7 @@
 package cpa
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -46,7 +47,11 @@ func TestStaticModelsAreEmpty(test *testing.T) {
 }
 
 const catalogFixture = `{"schema_version":2,"catalog":[
-{"key":"flash","enable":true,"is_vl":true,"max_input_tokens":1000000,"i18n":{"display_name":{"en":"Standard","zh":"标准"},"description":{"en":"Fast","zh":"极速"}}},
+{"key":"flash","enable":true,"is_vl":true,"max_input_tokens":1000000,"i18n":{"display_name":{"en":"Standard","zh":"标准"},"description":{"en":"Fast","zh":"极速"}},
+ "is_reasoning":true,"thinking_policy":{"default_level":"auto","levels":{"auto":{"effort":"high"},"low":{"effort":"low"},"high":{"effort":"max"}}},
+ "thinking_config":{"effort":"high"},"model_params":{"reasoning_effort":"medium"},
+ "price_factor":0.1,"promotion":{"badge":{"en":"Now Live","zh":"首发上线"},"active":true,"windowStart":"00:00","windowEnd":"23:59","timezone":"Asia/Shanghai"},
+ "context_config":{"1M":{"is_default":true,"token_count":1048576},"200K":{"token_count":200000}}},
 {"key":"pro","enable":true,"input_modalities":["text","video"],"output_modalities":["text","image"],"max_output_tokens":4096,"supported_parameters":["stream"],"i18n":{"display_name":{"en":"Pro"}}},
 {"key":"tts","enable":true,"output_modalities":["audio"]},
 {"key":"retired","enable":false,"i18n":{}},
@@ -77,6 +82,16 @@ func TestModelsComeFromCatalog(t *testing.T) {
 			// CPA, not the plugin, applies file-level exclusions and aliases.
 			flash := got.Models[0]
 			pro := got.Models[1]
+			if flash.Thinking == nil || strings.Join(flash.Thinking.Levels, ",") != "low,high,max" || pro.Thinking != nil {
+				t.Fatalf("unexpected thinking: flash=%+v pro=%+v", flash.Thinking, pro.Thinking)
+			}
+			want := "极速 · reasoning_effort: high · 倍率 0.1× · 首发上线 00:00–23:59 Asia/Shanghai · 上下文 1M（默认） / 200K"
+			if r.ID == IntlProviderID {
+				want = "Fast · reasoning_effort: high · Price 0.1× · Now Live 00:00–23:59 Asia/Shanghai · Context 1M (default) / 200K"
+			}
+			if flash.Description != want || flash.Name != "flash" || pro.Description != "" {
+				t.Fatalf("unexpected metadata: %+v %+v", flash, pro)
+			}
 			if pro.MaxCompletionTokens != 4096 || pro.OutputTokenLimit != 4096 || strings.Join(pro.SupportedParameters, ",") != "stream" || strings.Join(pro.SupportedInputModalities, ",") != "text,video" || strings.Join(pro.SupportedOutputModalities, ",") != "text" {
 				t.Fatalf("unexpected explicit capabilities: %+v", pro)
 			}
@@ -87,6 +102,35 @@ func TestModelsComeFromCatalog(t *testing.T) {
 				t.Fatalf("unexpected model fields %+v", flash)
 			}
 		})
+	}
+}
+
+func TestCatalogOptionalMetadata(t *testing.T) {
+	for _, tc := range []struct{ raw, want string }{
+		{`{"is_reasoning":true,"thinking_config":{"effort":"high"},"model_params":{"reasoning_effort":"medium"}}`, ""},
+		{`{"is_reasoning":false,"thinking_policy":{"levels":{"low":{"effort":"low"}}}}`, ""},
+		{`{"is_reasoning":true,"thinking_policy":{"levels":{"x":{"effort":" high "},"y":{"effort":"high"},"z":{}}}}`, "high"},
+		{`{"promotion":{"active":false,"badge":{"zh":"已结束"}},"context_config":{"1M":{"token_count":0}}}`, ""},
+	} {
+		var e catalogEntry
+		if err := json.Unmarshal([]byte(tc.raw), &e); err != nil {
+			t.Fatal(err)
+		}
+		got := e.thinking(ProviderID)
+		if (got != nil) != e.IsReasoning || (got != nil && strings.Join(got.Levels, ",") != tc.want) || strings.Contains(e.description("zh"), "已结束") {
+			t.Errorf("%s: thinking=%+v description=%q", tc.raw, got, e.description("zh"))
+		}
+	}
+}
+
+func TestRegionalEffortOverrides(t *testing.T) {
+	var e catalogEntry
+	if err := json.Unmarshal([]byte(`{"key":"qwen3.8-flash","is_reasoning":true,"thinking_policy":{"levels":{"auto":{"effort":"medium"}}}}`), &e); err != nil {
+		t.Fatal(err)
+	}
+	cn, global := e.thinking(ProviderID), e.thinking(IntlProviderID)
+	if !cn.ZeroAllowed || global.ZeroAllowed || strings.Join(cn.Levels, ",") != "medium,high" || len(global.Levels) != 1 {
+		t.Fatal("CN-only controls leaked or lost")
 	}
 }
 

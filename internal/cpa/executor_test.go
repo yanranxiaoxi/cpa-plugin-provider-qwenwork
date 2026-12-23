@@ -270,7 +270,6 @@ func TestExecuteStreamRejectsUnmatchedThinkClose(t *testing.T) {
 		if err := json.Unmarshal(data, &value); err != nil {
 			return nil, err
 		}
-		callbacks <- qwenWorkStreamCallback{method: method, payload: value.Payload, err: value.Error}
 		if method == pluginabi.MethodHostStreamClose && len(value.ErrorDetail) > 0 {
 			sawDetail = true
 			var detail pluginabi.Error
@@ -281,6 +280,7 @@ func TestExecuteStreamRejectsUnmatchedThinkClose(t *testing.T) {
 				t.Errorf("error detail = %+v", detail)
 			}
 		}
+		callbacks <- qwenWorkStreamCallback{method: method, payload: value.Payload, err: value.Error}
 		return []byte(`{"ok":true}`), nil
 	})
 	if _, err := plugin.handleExecuteStream(raw); err != nil {

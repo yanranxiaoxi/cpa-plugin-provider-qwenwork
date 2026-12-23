@@ -59,6 +59,11 @@ type ModelInfo struct {
 	SupportedParameters        []string
 	SupportedInputModalities   []string
 	SupportedOutputModalities  []string
+	Thinking                   *ThinkingSupport `json:",omitempty"`
+}
+type ThinkingSupport struct {
+	Levels      []string
+	ZeroAllowed bool
 }
 type AuthData struct {
 	Provider         string
