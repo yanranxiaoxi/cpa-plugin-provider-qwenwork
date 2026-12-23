@@ -24,8 +24,8 @@ const (
 type region struct{ ID, Name, Origin, ClientID, Redirect string }
 
 var regions = []region{
-	{ProviderID, "千问办公", "https://gateway.qwenwork.cn", "e883ade2-e6e3-4d6d-adf7-f92ceff5fdcb", "qwenwork-cn://"},
-	{IntlProviderID, "QwenWork", "https://gateway.qwenwork.ai", "cc65e5fc-05bd-4f5d-a4e8-0df19aa3d75a", "qwenwork://"},
+	{ProviderID, "QwenWork (CN)", "https://gateway.qwenwork.cn", "e883ade2-e6e3-4d6d-adf7-f92ceff5fdcb", "qwenwork-cn://"},
+	{IntlProviderID, "QwenWork (Global)", "https://gateway.qwenwork.ai", "cc65e5fc-05bd-4f5d-a4e8-0df19aa3d75a", "qwenwork://"},
 }
 
 func regionOf(id string) (region, bool) {

@@ -112,7 +112,7 @@ func TestAdvertisesBothRegions(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := raw.(rpcIdentifierResponse)
-	want := map[string]string{ProviderID: "千问办公", IntlProviderID: "QwenWork"}
+	want := map[string]string{ProviderID: "QwenWork (CN)", IntlProviderID: "QwenWork (Global)"}
 	if len(id.Entries) != len(want) || len(id.Identifiers) != len(want) || len(id.CredentialProviders) != len(want) {
 		t.Fatalf("unexpected identifiers %+v", id)
 	}

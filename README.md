@@ -1,6 +1,6 @@
 # QwenWork Provider · CPA 原生插件
 
-通过 CPAMC 的「OAuth 登录」接入千问办公（中国版）和 QwenWork（国际版），认证文件、模型规则和额度都交给 CPA 管理。只支持用户主动在浏览器授权，不读取本机客户端数据，不需要额外后台或中转服务。
+通过 CPAMC 的「OAuth 登录」接入 QwenWork (CN)（千问办公）和 QwenWork (Global)（国际版），认证文件、模型规则和额度都交给 CPA 管理。只支持用户主动在浏览器授权，不读取本机客户端数据，不需要额外后台或中转服务。
 
 ## 使用
 
@@ -9,8 +9,8 @@
 
    | 入口 | 版本 | 提供商 ID | 认证文件 |
    | --- | --- | --- | --- |
-   | 千问办公 | 中国版 `qwenwork.cn` | `qwenwork-cn` | `qwenwork-cn-*.json` |
-   | QwenWork | 国际版 `qwenwork.ai` | `qwenwork-global` | `qwenwork-global-*.json` |
+   | QwenWork (CN) | 中国版 `qwenwork.cn` | `qwenwork-cn` | `qwenwork-cn-*.json` |
+   | QwenWork (Global) | 国际版 `qwenwork.ai` | `qwenwork-global` | `qwenwork-global-*.json` |
 
    两个版本账号互不通用，网关、OAuth 客户端和回调均取自官方桌面客户端。之后的续期、推理和额度查询都自动使用认证文件所属版本。
 3. 在「认证文件」查看相应账号的模型，模型 ID 与千问办公上游一致（例如 `flash`、`qwen4-max`）。与其他渠道同名的模型由 CPA 按路由规则选择。模型列表实时读取官方客户端使用的模型目录（`/api/desktop/chat-modes`），只收录已启用的模型，名称、上下文长度和图片输入能力均取自目录，官方增删模型后无需更新插件。CPA 在加载或刷新凭据时重新获取；获取失败时保留上一次的模型列表。CPA 负责排除、别名及路由，刷新凭据保留已有规则。上游使用 Chat Completions，支持流式输出与工具调用，其他协议由 CPA 转换。
