@@ -2,7 +2,6 @@ package cpa
 
 import (
 	"encoding/json"
-	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginapi"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/internal/pluginapi"
 )
 
 func startLogin(t *testing.T, p *Plugin, provider string) pluginapi.AuthLoginStartResponse {
@@ -116,6 +117,7 @@ func TestOAuthLifecycle(t *testing.T) {
 				stored.Type != r.ID || !strings.HasPrefix(login.Auth.ID, r.ID+"-") || login.Auth.FileName != login.Auth.ID+".json" {
 				t.Fatalf("unexpected login result %+v", login.Auth)
 			}
+			checkRefreshAuth(t, login.Auth, "renew")
 			again, _ := p.handleAuthLoginPoll(poll)
 			if again.(pluginapi.AuthLoginPollResponse).Status != "error" {
 				t.Fatal("state reused")
@@ -124,6 +126,7 @@ func TestOAuthLifecycle(t *testing.T) {
 			if err != nil || !parsed.(pluginapi.AuthParseResponse).Handled || parsed.(pluginapi.AuthParseResponse).Auth.Provider != r.ID {
 				t.Fatal("cannot reload")
 			}
+			checkRefreshAuth(t, parsed.(pluginapi.AuthParseResponse).Auth, "renew")
 			var doc map[string]any
 			if err := json.Unmarshal(login.Auth.StorageJSON, &doc); err != nil {
 				t.Fatal(err)
@@ -131,6 +134,8 @@ func TestOAuthLifecycle(t *testing.T) {
 			doc["excluded_models"] = []string{"pro"}
 			doc["model_aliases"] = []map[string]string{{"name": "flash", "alias": "fast"}}
 			doc["disabled"] = true
+			doc["note"] = "keep this"
+			doc["priority"] = 9
 			doc["future_field"] = true
 			refreshed, err := p.handleAuthRefresh(marshalQwenWorkTest(t, pluginapi.AuthRefreshRequest{AuthID: login.Auth.ID, StorageJSON: marshalQwenWorkTest(t, doc)}))
 			if err != nil {
@@ -139,6 +144,11 @@ func TestOAuthLifecycle(t *testing.T) {
 			if refreshed.(pluginapi.AuthRefreshResponse).Auth.Provider != r.ID {
 				t.Fatal("refresh changed provider")
 			}
+			updated := refreshed.(pluginapi.AuthRefreshResponse)
+			checkRefreshAuth(t, updated.Auth, "next")
+			if updated.NextRefreshAfter != updated.Auth.NextRefreshAfter || updated.Auth.Metadata["note"] != "keep this" {
+				t.Fatal("refresh schedule or note missing")
+			}
 			var got map[string]any
 			if err := json.Unmarshal(refreshed.(pluginapi.AuthRefreshResponse).Auth.StorageJSON, &got); err != nil {
 				t.Fatal(err)
@@ -146,7 +156,7 @@ func TestOAuthLifecycle(t *testing.T) {
 			if got["token"] != "updated" || got["refresh_token"] != "next" {
 				t.Fatal("rotation failed")
 			}
-			for _, k := range []string{"excluded_models", "model_aliases", "disabled", "future_field"} {
+			for _, k := range []string{"excluded_models", "model_aliases", "disabled", "future_field", "note", "priority"} {
 				if string(marshalQwenWorkTest(t, doc[k])) != string(marshalQwenWorkTest(t, got[k])) {
 					t.Fatal(k)
 				}
@@ -165,7 +175,96 @@ func TestRejectLocalAndUnrelatedAuth(t *testing.T) {
 			t.Fatal("invalid token accepted")
 		}
 	}
-	if nextRefresh(time.Now().Add(-time.Minute).Format(time.RFC3339)).After(time.Now().Add(time.Minute)) {
-		t.Fatal("expired credentials should refresh soon")
+}
+
+func checkRefreshAuth(t *testing.T, a pluginapi.AuthData, refresh string) {
+	t.Helper()
+	d, err := time.ParseDuration(a.Attributes["refresh_interval"])
+	if err != nil || d <= 0 || a.NextRefreshAfter.IsZero() || a.Metadata["refresh_token"] != refresh || a.Metadata["auth_kind"] != "oauth" {
+		t.Fatal("missing schedule or bulk refresh credential")
+	}
+	if a.Metadata["expires_at"] != nil || a.Metadata["expired"] != nil || a.Metadata["access_token"] != nil {
+		t.Fatal("host would apply the expiry margin twice")
+	}
+}
+
+func TestDeviceRefreshSchedule(t *testing.T) {
+	now := time.Date(2026, 12, 1, 1, 2, 3, 0, time.UTC)
+	at := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
+	for _, tc := range []struct {
+		name, device, refresh, key string
+		want                       time.Duration
+	}{
+		{"standard", at(2 * time.Hour), at(24 * time.Hour), "r", 110 * time.Minute},
+		{"short", at(8 * time.Second), "", "r", 4 * time.Second},
+		{"earlier refresh expiry", at(time.Hour), at(18 * time.Minute), "r", 9 * time.Minute},
+		{"expired device", at(-time.Minute), "", "r", time.Second},
+		{"unknown", "invalid", "", "r", 50 * time.Minute},
+		{"no refresh", at(time.Hour), "", "", 0},
+		{"expired refresh", at(time.Hour), at(-time.Minute), "r", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := credentialFile{Type: ProviderID, AuthKind: "oauth", RefreshToken: tc.key, ExpiresAt: tc.device, RefreshExpiresAt: tc.refresh}
+			var a pluginapi.AuthData
+			doc.configureAuth(&a, now)
+			if tc.want == 0 {
+				if !a.NextRefreshAfter.IsZero() || a.Attributes["refresh_interval"] != "" || a.Metadata["refresh_token"] != nil {
+					t.Fatal("scheduled without a usable refresh token")
+				}
+				return
+			}
+			checkRefreshAuth(t, a, tc.key)
+			if a.Attributes["refresh_interval"] != tc.want.String() || !a.NextRefreshAfter.Equal(now.Add(tc.want)) {
+				t.Fatal("unexpected renewal schedule")
+			}
+		})
+	}
+}
+
+func TestLegacyRefreshPersistsRotatedToken(t *testing.T) {
+	for _, r := range regions {
+		t.Run(r.ID, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				var body map[string]string
+				if json.NewDecoder(req.Body).Decode(&body) != nil {
+					t.Error("invalid refresh request")
+					return
+				}
+				switch body["refresh_token"] {
+				case "old":
+					io.WriteString(w, `{"device_token":"new-device","refresh_token":"rotated"}`)
+				case "rotated":
+					io.WriteString(w, `{"token":"third-device"}`)
+				default:
+					t.Error("unexpected refresh token")
+				}
+			}))
+			defer srv.Close()
+			mockGateway(t, srv.URL, r.Origin)
+			p := NewPlugin(nil)
+			stored := []byte(`{"type":"` + r.ID + `","auth_kind":"oauth","token":"initial","refresh_token":"old","refresh_token_expires_at":"2099-01-01T00:00:00Z","custom":9007199254740993}`)
+			for _, want := range []string{"new-device", "third-device"} {
+				rotated, err := p.handleAuthRefresh(marshalQwenWorkTest(t, pluginapi.AuthRefreshRequest{AuthID: "legacy", StorageJSON: stored}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				a := rotated.(pluginapi.AuthRefreshResponse).Auth
+				checkRefreshAuth(t, a, "rotated")
+				stored = a.StorageJSON
+				var doc credentialFile
+				if json.Unmarshal(stored, &doc) != nil || doc.Token != want || doc.RefreshToken != "rotated" || doc.RefreshExpiresAt != "" || !strings.Contains(string(stored), "9007199254740993") {
+					t.Fatal("lost rotated token or legacy fields")
+				}
+				loaded, err := p.handleAuthParse(marshalQwenWorkTest(t, pluginapi.AuthParseRequest{FileName: "custom.json", RawJSON: stored}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				parsed := loaded.(pluginapi.AuthParseResponse).Auth
+				checkRefreshAuth(t, parsed, "rotated")
+				if parsed.ID != "legacy" || parsed.FileName != "custom.json" {
+					t.Fatal("changed identity")
+				}
+			}
+		})
 	}
 }

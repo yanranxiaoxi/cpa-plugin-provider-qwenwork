@@ -73,6 +73,8 @@ Do not enable another plugin that registers either account type.
 The account appears under **Auth Files**, where you can view its models and set aliases or exclusions.
 Refresh **Quota Management** to see the balance.
 
+Both editions support automatic and bulk credential refresh. Restart CPA after upgrading to reload existing credentials. Renewal is scheduled up to ten minutes before the earlier device or refresh token expiry. Sign in again if the refresh token is missing or expired.
+
 ## Models
 
 - The catalogue comes from `/api/desktop/chat-modes`. Only enabled models that can output text are registered, under their upstream IDs.

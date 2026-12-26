@@ -190,15 +190,13 @@ func (p *Plugin) handleAuthLoginPoll(raw []byte) (any, error) {
 	}
 	rawStorage, _ := json.Marshal(cred)
 	auth := pluginapi.AuthData{
-		Provider:         r.ID,
-		ID:               accountID,
-		FileName:         accountID + ".json",
-		Label:            displayLabel,
-		StorageJSON:      rawStorage,
-		Metadata:         map[string]any{"uid": uid, "machine_id": st.machineID},
-		Attributes:       map[string]string{"auth_provider": r.ID},
-		NextRefreshAfter: nextRefresh(out.ExpiresAt),
+		Provider:    r.ID,
+		ID:          accountID,
+		FileName:    accountID + ".json",
+		Label:       displayLabel,
+		StorageJSON: rawStorage,
 	}
+	cred.configureAuth(&auth, time.Now())
 	loginMu.Lock()
 	if logins[req.State] != st || time.Since(st.createdAt) >= deviceFlowTTL {
 		loginMu.Unlock()
@@ -235,16 +233,14 @@ func (p *Plugin) handleAuthParse(raw []byte) (any, error) {
 		fileName = id + ".json"
 	}
 	auth := pluginapi.AuthData{
-		Provider:         r.ID,
-		ID:               id,
-		FileName:         fileName,
-		Label:            label,
-		Disabled:         doc.Disabled,
-		Metadata:         map[string]any{"uid": doc.UID, "auth_kind": doc.AuthKind, "note": doc.Note},
-		StorageJSON:      req.RawJSON,
-		Attributes:       map[string]string{"auth_provider": r.ID},
-		NextRefreshAfter: nextRefresh(doc.ExpiresAt),
+		Provider:    r.ID,
+		ID:          id,
+		FileName:    fileName,
+		Label:       label,
+		Disabled:    doc.Disabled,
+		StorageJSON: req.RawJSON,
 	}
+	doc.configureAuth(&auth, time.Now())
 	return pluginapi.AuthParseResponse{Handled: true, Auth: auth}, nil
 }
 
@@ -254,7 +250,7 @@ func (p *Plugin) handleAuthRefresh(raw []byte) (any, error) {
 		return nil, fmt.Errorf("decode auth.refresh: %w", err)
 	}
 	var doc credentialFile
-	if json.Unmarshal(req.StorageJSON, &doc) != nil || !doc.valid() || doc.RefreshToken == "" {
+	if json.Unmarshal(req.StorageJSON, &doc) != nil || !doc.valid() || !doc.canRefresh(time.Now()) {
 		return nil, fmt.Errorf("请重新授权千问办公")
 	}
 	r, _ := regionOf(doc.Type)
@@ -291,7 +287,11 @@ func (p *Plugin) handleAuthRefresh(raw []byte) (any, error) {
 	if token == "" {
 		return nil, pluginabi.NewError("refresh_failed", "刷新响应缺少 token", http.StatusBadGateway)
 	}
-	if out.RefreshToken != "" {
+	if strings.TrimSpace(out.RefreshToken) != "" {
+		if out.RefreshToken != doc.RefreshToken {
+			// The previous refresh token's deadline does not belong to its replacement.
+			doc.RefreshExpiresAt = ""
+		}
 		doc.RefreshToken = out.RefreshToken
 	}
 	doc.Token = token
@@ -305,6 +305,10 @@ func (p *Plugin) handleAuthRefresh(raw []byte) (any, error) {
 	if err := json.Unmarshal(req.StorageJSON, &saved); err != nil {
 		return nil, err
 	}
+	if doc.AccountID == "" && req.AuthID != "" {
+		// Legacy files may derive their identity from the device token itself.
+		saved["account_id"], _ = json.Marshal(req.AuthID)
+	}
 	for k, v := range map[string]string{"token": doc.Token, "expires_at": doc.ExpiresAt, "refresh_token": doc.RefreshToken, "refresh_token_expires_at": doc.RefreshExpiresAt, "updated_at": doc.UpdatedAt} {
 		saved[k], _ = json.Marshal(v)
 	}
@@ -312,14 +316,12 @@ func (p *Plugin) handleAuthRefresh(raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := nextRefresh(doc.ExpiresAt)
 	auth := pluginapi.AuthData{
 		Provider: r.ID, ID: req.AuthID, Disabled: doc.Disabled,
 		Label: firstNonEmpty(doc.DisplayName, doc.Label, r.Name), StorageJSON: rawStorage,
-		Metadata:   map[string]any{"uid": doc.UID, "auth_kind": doc.AuthKind, "note": doc.Note},
-		Attributes: map[string]string{"auth_provider": r.ID}, NextRefreshAfter: next,
 	}
-	return pluginapi.AuthRefreshResponse{Auth: auth, NextRefreshAfter: next}, nil
+	doc.configureAuth(&auth, time.Now())
+	return pluginapi.AuthRefreshResponse{Auth: auth, NextRefreshAfter: auth.NextRefreshAfter}, nil
 }
 
 func fetchUserIdentity(r region, token string) (uid, label string) {
@@ -350,14 +352,42 @@ func fetchUserIdentity(r region, token string) (uid, label string) {
 	return out.Data.User.ID, firstNonEmpty(out.Data.User.Name, out.Data.User.Username)
 }
 
-func nextRefresh(expiresAt string) time.Time {
-	if t, err := time.Parse(time.RFC3339, expiresAt); err == nil {
-		if next := t.Add(-10 * time.Minute); next.After(time.Now()) {
-			return next
-		}
-		return time.Now().Add(30 * time.Second)
+func (doc credentialFile) canRefresh(now time.Time) bool {
+	deadline, err := time.Parse(time.RFC3339, doc.RefreshExpiresAt)
+	return strings.TrimSpace(doc.RefreshToken) != "" && (err != nil || deadline.After(now))
+}
+
+func (doc credentialFile) configureAuth(auth *pluginapi.AuthData, now time.Time) {
+	auth.Metadata = map[string]any{"uid": doc.UID, "auth_kind": doc.AuthKind, "note": doc.Note}
+	if doc.MachineID != "" {
+		auth.Metadata["machine_id"] = doc.MachineID
 	}
-	return time.Now().Add(50 * time.Minute)
+	auth.Attributes = map[string]string{"auth_provider": doc.Type}
+	if !doc.canRefresh(now) {
+		return
+	}
+	// CPA selects bulk refresh from Metadata, not StorageJSON. After a successful
+	// renewal CPA clears NextRefreshAfter and uses min(last+interval, expiry-interval).
+	// Keep the deadlines in StorageJSON only; publish the computed interval once.
+	auth.Metadata["refresh_token"] = doc.RefreshToken
+	interval := refreshInterval(doc, now)
+	auth.Attributes["refresh_interval"] = interval.String()
+	auth.NextRefreshAfter = now.Add(interval)
+}
+
+func refreshInterval(doc credentialFile, now time.Time) time.Duration {
+	interval := 50 * time.Minute
+	if expiry, err := time.Parse(time.RFC3339, doc.ExpiresAt); err == nil {
+		interval = refreshDelay(expiry.Sub(now))
+	}
+	if expiry, err := time.Parse(time.RFC3339, doc.RefreshExpiresAt); err == nil {
+		interval = min(interval, refreshDelay(expiry.Sub(now)))
+	}
+	return interval
+}
+
+func refreshDelay(remaining time.Duration) time.Duration {
+	return max(time.Second, remaining-min(10*time.Minute, remaining/2))
 }
 
 func shortHash(s string) string {
