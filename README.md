@@ -1,6 +1,8 @@
-[English](#) | [简体中文](./README.zh-Hans.md)
+[English](./README.md) | [简体中文](./README.zh-Hans.md)
 
 # QwenWork Provider
+
+[GitHub Releases](https://github.com/yanranxiaoxi/cpa-plugin-provider-qwenwork/releases) · [GitLab Releases](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/-/releases)
 
 A native [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) v8 plugin that connects
 [QwenWork](https://www.qwenwork.cn/) accounts, both the China edition (千问办公) and the global edition.
@@ -10,7 +12,7 @@ This is an unofficial plugin, not affiliated with Alibaba or QwenWork.
 
 ## Features
 
-| | |
+| Feature | Details |
 |---|---|
 | **Two editions** | Separate sign-in entries, account types and gateways for China and global accounts |
 | **Live model catalogue** | Read from the same catalogue as the official client. New models need no plugin update |
@@ -23,7 +25,7 @@ You need CPA v8 with plugin support and its management panel, CPAMC.
 
 ### 1. Install
 
-Add the plugin registry to your CPA config, then install and enable `provider-qwenwork` from the plugin store:
+Merge the following settings into your existing CPA configuration. The example uses GitLab Stable. For GitHub Releases or Nightly, replace the URL with the corresponding one below. Restart CPA, then install and enable `provider-qwenwork` in the CPAMC plugin store.
 
 ```yaml
 plugins:
@@ -35,8 +37,8 @@ plugins:
 <details>
 <summary>Install manually</summary>
 
-Download the package for your platform from [Releases](https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork/-/releases) and put the library in the
-matching plugin directory, for example `plugins/linux/amd64/provider-qwenwork.so` (`.dylib` on macOS,
+Use either release link above to download the ZIP for the **OS and architecture of the CPA process**. Verify its SHA-256 against `checksums.txt` (GitHub) or `SHA256SUMS` (GitLab) for the same release. Extract only the top-level library, keeping its filename. Example:
+`plugins/linux/amd64/provider-qwenwork.so` (`.dylib` on macOS,
 `.dll` on Windows). Merge this into your config and restart CPA:
 
 ```yaml
@@ -51,15 +53,15 @@ plugins:
 
 | Channel | Platforms | Registry |
 |---|---|---|
-| Stable | Linux, macOS 12+, Windows; amd64 and arm64 | `https://cpa.registry.soraharu.com/registry.json` |
+| GitLab Stable | Linux, macOS 12+, Windows; amd64 and arm64 | `https://cpa.registry.soraharu.com/registry.json` |
+| GitHub Releases | Linux, macOS 12+, Windows; amd64 and arm64 | `https://cpa.registry.soraharu.com/github/registry.json` |
 | Nightly | Linux amd64 | `https://cpa.registry.soraharu.com/nightly/registry.json` |
 
 Use one channel at a time. Linux builds need glibc 2.17 or later, so Alpine and other musl systems are not supported.
 
 ### 2. Connect an account
 
-In CPAMC open **OAuth Login**, pick the entry that matches your account, open the link and confirm
-within 5 minutes. Accounts are not interchangeable between editions.
+In CPAMC, open **OAuth Login** and choose the edition where you signed up. Follow the browser link and approve your request within 5 minutes. Keep CPAMC open while the plugin polls; if the session expires, start again. A China account cannot sign in through the global entry, or vice versa.
 
 | Entry | Edition | Account type | Credential file |
 |---|---|---|---|
@@ -70,8 +72,9 @@ Do not enable another plugin that registers either account type.
 
 ### 3. Check the result
 
-The account appears under **Auth Files**, where you can view its models and set aliases or exclusions.
-Refresh **Quota Management** to see the balance.
+In **Auth Files**, confirm the account was saved and inspect its model list. Refresh **Quota Management** for usage. To test inference, send a short message to a model listed for this account. Requests may consume credits.
+
+Confirm that the account type matches the selected edition. If the list is empty, check access to the corresponding gateway (`gateway.qwenwork.cn` or `gateway.qwenwork.ai`).
 
 Both editions support automatic and bulk credential refresh. Restart CPA after upgrading to reload existing credentials. Renewal is scheduled up to ten minutes before the earlier device or refresh token expiry. Sign in again if the refresh token is missing or expired.
 
@@ -114,7 +117,7 @@ CGO_ENABLED=1 go build -mod=readonly -trimpath -buildmode=c-shared \
 | Trigger | Published |
 |---|---|
 | Push to `main` | Nightly for Linux amd64; only the latest is kept |
-| `vX.Y.Z` tag | Stable packages for 6 platforms and a GitLab Release |
+| `vX.Y.Z` tag | GitLab Release for 6 platforms; a separate job mirrors the same ZIPs to GitHub Releases |
 
 Both refresh the [plugin registry](https://gitlab.soraharu.com/XiaoXi/cpa-plugins-registry), which also documents how
 long older packages are kept.
