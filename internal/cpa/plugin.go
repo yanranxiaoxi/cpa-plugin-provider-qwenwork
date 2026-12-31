@@ -143,7 +143,7 @@ func (p *Plugin) handleRegister(raw []byte) (any, error) {
 		SchemaVersion: pluginabi.SchemaVersion,
 		Metadata: pluginapi.Metadata{
 			Name: "QwenWork Provider", Version: Version, Author: "XiaoXi",
-			GitHubRepository: "https://gitlab.soraharu.com/XiaoXi/cpa-plugin-provider-qwenwork",
+			GitHubRepository: "https://github.com/yanranxiaoxi/cpa-plugin-provider-qwenwork",
 			Logo:             assets.LogoURL,
 		},
 		Capabilities: rpcCapabilities{
